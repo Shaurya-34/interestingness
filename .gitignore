@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.ipynb_checkpoints/
+hf_cache/
+wandb/
+data/*
+!data/.gitkeep
+results/*
+!results/.gitkeep
