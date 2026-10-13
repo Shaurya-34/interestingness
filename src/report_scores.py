@@ -154,7 +154,11 @@ def nc_scores(rec, which, keep=None):
     return float(np.mean(per_abs)) if per_abs else None
 
 
-def main(per_cell, path=None, tag="", model_label="Pythia-160M r50f5173d", device_label="CPU"):
+def main(per_cell, path=None, tag="", model_label="Pythia-160M r50f5173d", device_label="CPU", preamble=None):
+    if preamble:  # e.g. the GPU-vs-CPU parity check, shown at the very top of the report
+        for line in Path(preamble).read_text(encoding="utf-8").splitlines():
+            say(line)
+        say()
     path = Path(path) if path else ROOT / "results" / "scored_ideas.jsonl"
     recs = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
     recs = [r for r in recs if r["rank"] < per_cell]
@@ -292,5 +296,6 @@ if __name__ == "__main__":
     ap.add_argument("--tag", default="", help="suffix for report file names, e.g. _pythia1.4b")
     ap.add_argument("--model-label", default="Pythia-160M r50f5173d")
     ap.add_argument("--device-label", default="CPU")
+    ap.add_argument("--preamble", default=None, help="text file to print at the top of the report")
     a = ap.parse_args()
-    main(a.per_cell, a.scores, a.tag, a.model_label, a.device_label)
+    main(a.per_cell, a.scores, a.tag, a.model_label, a.device_label, a.preamble)
