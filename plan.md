@@ -38,4 +38,8 @@ Same frozen design as above except the model and the primary score below. Any la
 * Model: EleutherAI/pythia-1.4b (same Pile data as pythia-160m), fp32, on the laptop GPU (RTX 5050, 8 GB).
 * Same 300 train ideas, both E's (MiniLM primary, TF-IDF robustness), same conditions (real, topic_only, shuffled, random, random_short), same threshold (0.80) and same seeds.
 * Primary score: real − topic_only on NON-copied tokens only (abstract tokens whose word is not in the idea). The full-token score is also reported.
-* Kill criterion: if the non-copied primary score is ~0 for both groups and its AUROC 95% CI includes 0.5 under both E's, stop the in-context version of the measure.
+* Kill criterion: KILL the in-context measure if the non-copied primary AUROC 95% CI includes 0.5 under both E's.
+* Diagnosis: |non-copied mean| < 0.01 nats/token in both groups = copying only; >= 0.01 = uses content but it doesn't track novelty.
+* Hardware and precision: separate CUDA venv (`.venv-cuda`), CPU venv untouched. Abstract batch size is reduced (down to 1) before any precision change. If fp32 still does not fit, use fp16, log it, and rerun the parity check in fp16.
+* Parity check before the 1.4b run: pythia-160m on GPU, fp32, 5 ideas already scored on CPU; report the max difference from the CPU NLLs.
+* Pinned model revision: pythia-1.4b fedc38a16eea3bd36a96b906d78d11d2ce18ed79.
