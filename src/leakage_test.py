@@ -12,7 +12,7 @@ import numpy as np
 from scipy.stats import kendalltau, spearmanr
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -71,11 +71,32 @@ def cv_auroc(X, y):
     return s.mean(), s.std()
 
 
+def bootstrap_ci(X, y, n_boot=1000):
+    """95% CI of the pooled out-of-fold AUROC, resampling records with replacement.
+
+    Out-of-fold scores are computed once; only the (label, score) pairs are resampled, so the
+    interval covers test-sample noise but not refit variance of the logistic regression.
+    """
+    keep = y != 3
+    Xk, yk = X[keep], y[keep] >= 4
+    model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+    oof = cross_val_predict(model, Xk, yk, cv=cv, method="predict_proba")[:, 1]
+    rng = np.random.default_rng(SEED)
+    aucs = []
+    while len(aucs) < n_boot:
+        i = rng.integers(0, len(yk), len(yk))
+        if yk[i].min() != yk[i].max():  # need both classes in the resample
+            aucs.append(roc_auc_score(yk[i], oof[i]))
+    lo, hi = np.percentile(aucs, [2.5, 97.5])
+    return roc_auc_score(yk, oof), lo, hi
+
+
 def main():
     data = load()
     X, y, venue, dropped, total = featurize(data)
     OUT.mkdir(exist_ok=True)
-    table = []
+    table, ci_rows = [], []
     for label, mask in [("all", np.ones(len(y), bool)), ("2022", venue == 2022), ("2023", venue == 2023)]:
         n_lowhigh = int((y[mask] != 3).sum())
         for j, name in enumerate(FEATURES):
@@ -88,12 +109,21 @@ def main():
         cols = [j for j, n in enumerate(FEATURES) if np.ptp(X[mask, j]) > 0]
         m, s = cv_auroc(X[mask][:, cols], y[mask])
         table.append([label, "ALL_FEATURES (5-fold CV LR)", int(mask.sum()), n_lowhigh, np.nan, np.nan, np.nan, m])
-        print(f"[{label}] combined CV AUROC {m:.3f} +/- {s:.3f} over {len(cols)} features")
+        pooled, lo, hi = bootstrap_ci(X[mask][:, cols], y[mask])
+        ci_rows.append([label, int(mask.sum()), n_lowhigh, m, s, pooled, lo, hi])
+        print(f"[{label}] combined CV AUROC {m:.3f} +/- {s:.3f} (fold mean/sd) over {len(cols)} features; "
+              f"pooled OOF {pooled:.3f}, bootstrap 95% CI [{lo:.3f}, {hi:.3f}]")
 
     with open(OUT / "leakage_train.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["subset", "feature", "n", "n_low_high", "spearman", "spearman_p", "kendall_tau_b", "auroc_high_vs_low"])
         w.writerows(table)
+
+    with open(OUT / "leakage_train_ci.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["subset", "n", "n_low_high", "cv_auroc_fold_mean", "cv_auroc_fold_sd",
+                    "pooled_oof_auroc", "boot_ci_lo", "boot_ci_hi"])
+        w.writerows(ci_rows)
 
     print(f"\n{'subset':6} {'feature':30} {'n':>5} {'rho':>7} {'p':>8} {'tau_b':>7} {'AUROC':>6}")
     for sub, name, n, nlh, rho, p, tau, auc in table:
