@@ -17,3 +17,17 @@ TODO
 
 ## Kill criterion
 TODO
+
+## Frozen choices
+Frozen choices (fixed Tue Oct 13, before any scoring on the real E)
+Do not change these after seeing scores. Any later change must be logged with its reason, and the frozen result reported alongside.
+
+* Later-papers pool: all 7,404 ICLR 2024 submissions (2,260 accepted, 3,430 rejected, 1,661 withdrawn, 53 desk-rejected), downloaded by hand from OpenReview, kept local.
+* Paraphrase threshold: MiniLM cosine 0.80. Any 2024 abstract at or above it is excluded for that idea (35 of 8.2M pairs). Basis: in 5 sampled pairs per band, 0.85+ pairs were all the same work and all rejected 2024 submissions (resubmissions); the 0.80-0.85 band (25 pairs) looked like different papers in the sample but is too thin to rule out resubmissions; 0.70-0.80 were related but different papers. Known gap: a resubmission with a rewritten abstract can sit below any threshold (own-title matching skipped for now).
+* Selection: primary E = top 20 by MiniLM (all-MiniLM-L6-v2) cosine after the threshold. Robustness E = top 20 by TF-IDF cosine (unigrams + bigrams, English stop words, sublinear tf) after the same threshold. The two share 6.2 of 20 on average, so a result must hold under both.
+* Primary score: mean NLL drop on E from the real idea minus the drop from the topic-only prefix (TF-IDF problem-statement keywords, about 62 tokens, not padded).
+* Other conditions reported: real (full length), shuffled, random (full length), random_short (truncated to topic-only length).
+* Model: EleutherAI/pythia-160m, revision 50f5173d, CPU.
+* Runs: 100-idea smoke test (25 per low/high × year cell), then 300 (75 per cell). Train only; test.json untouched.
+* Metric: AUROC, low (1-2) vs high (4-5), bootstrap 95% CI (1,000 resamples). Bar: above about 0.63 overall (top of the trivial-feature CI).
+* Required reports: both E's; with and without the bottom 10% of ideas by mean top-20 MiniLM similarity; E split into accepted vs rejected/withdrawn; correlation with idea length; mean top-20 similarity covariate AUROC; runtime.
