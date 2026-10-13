@@ -31,3 +31,11 @@ Do not change these after seeing scores. Any later change must be logged with it
 * Runs: 100-idea smoke test (25 per low/high × year cell), then 300 (75 per cell). Train only; test.json untouched.
 * Metric: AUROC, low (1-2) vs high (4-5), bootstrap 95% CI (1,000 resamples). Bar: above about 0.63 overall (top of the trivial-feature CI).
 * Required reports: both E's; with and without the bottom 10% of ideas by mean top-20 MiniLM similarity; E split into accepted vs rejected/withdrawn; correlation with idea length; mean top-20 similarity covariate AUROC; runtime.
+
+### Experiment 2 (frozen Tue Oct 13, before any scoring with the larger model)
+Same frozen design as above except the model and the primary score below. Any later change must be logged with its reason, and the frozen result reported alongside.
+
+* Model: EleutherAI/pythia-1.4b (same Pile data as pythia-160m), fp32, on the laptop GPU (RTX 5050, 8 GB).
+* Same 300 train ideas, both E's (MiniLM primary, TF-IDF robustness), same conditions (real, topic_only, shuffled, random, random_short), same threshold (0.80) and same seeds.
+* Primary score: real − topic_only on NON-copied tokens only (abstract tokens whose word is not in the idea). The full-token score is also reported.
+* Kill criterion: if the non-copied primary score is ~0 for both groups and its AUROC 95% CI includes 0.5 under both E's, stop the in-context version of the measure.
