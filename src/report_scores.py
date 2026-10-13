@@ -5,9 +5,9 @@ Score of an idea under condition c = mean over its E abstracts of NLL(base) - NL
 AUROC: low (1-2) vs high (4-5), high is the positive class, so AUROC > 0.5 means a higher score goes with a
 higher label. 95% CIs are percentile bootstrap over ideas, 1,000 resamples, seed 0.
 """
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -140,8 +140,23 @@ def token_report(recs, y):
     return out
 
 
-def main(per_cell):
-    recs =[json.loads(l) for l in (ROOT / "results" / "scored_ideas.jsonl").read_text(encoding="utf-8").splitlines()]
+def nc_scores(rec, which, keep=None):
+    """real - topic_only per token, over abstract tokens whose word is NOT in the idea (flag 0); mean over the
+    idea's E abstracts (optionally only those in `keep`). None if no abstract has such a token."""
+    per_abs = []
+    for a in rec[f"E_{which}"]:
+        if keep is not None and a not in keep:
+            continue
+        t = rec["tok_nll"][str(a)]
+        m = np.array(t["copied"]) == 0
+        if m.any():
+            per_abs.append(np.mean((np.array(t["topic_only"]) - np.array(t["real"]))[m]))
+    return float(np.mean(per_abs)) if per_abs else None
+
+
+def main(per_cell, path=None, tag="", model_label="Pythia-160M r50f5173d", device_label="CPU"):
+    path = Path(path) if path else ROOT / "results" / "scored_ideas.jsonl"
+    recs = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
     recs = [r for r in recs if r["rank"] < per_cell]
     subs = json.loads((ROOT / "data" / "iclr2024_submissions.json").read_text(encoding="utf-8"))
     accepted = {i for i, s in enumerate(subs) if s["venueid"] == ACCEPTED}
@@ -149,7 +164,7 @@ def main(per_cell):
     y = np.array([r["label"] >= 4 for r in recs])
     n = len(recs)
 
-    say(f"REPORT: {n} ideas ({per_cell} per cell), train only, Pythia-160M r50f5173d, threshold 0.80")
+    say(f"REPORT: {n} ideas ({per_cell} per cell), train only, {model_label}, threshold 0.80")
     say("\n-- integrity --")
     cells = {}
     for r in recs:
@@ -180,6 +195,7 @@ def main(per_cell):
     say(f"idea length in tokens: AUROC {fmt(auroc_ci(y, length))}, median {int(np.median(length))}")
 
     summary = {"n": n}
+    verdicts = {}
     for which, name in (("minilm", "PRIMARY E = MiniLM top-20"), ("tfidf", "ROBUSTNESS E = TF-IDF top-20")):
         sc = [idea_scores(r, which) for r in recs]
         col = lambda k: np.array([s[k] for s in sc])
@@ -220,20 +236,61 @@ def main(per_cell):
                 f"abstracts/idea, AUROC {fmt(t)}")
             summary[which][f"primary_{label.split()[0]}"] = list(map(float, t))
 
+        # Experiment 2 primary: real - topic_only on NON-copied tokens only
+        nc = np.array([nc_scores(r, which) for r in recs])
+        t = auroc_ci(y, nc)
+        rho, p = spearmanr(length, nc)
+        say(f"-- NON-COPIED-token primary (Experiment 2 primary), E={which} --")
+        say(f"mean low {nc[~y].mean():+.4f} high {nc[y].mean():+.4f}; AUROC {fmt(t)}; "
+            f"Spearman with idea length rho={rho:+.3f} (p={p:.3f})")
+        t10 = auroc_ci(y[keep], nc[keep])
+        say(f"  without the bottom 10% by MiniLM top-20 similarity (n={len(keep)}): {fmt(t10)}")
+        summary[which]["noncopied_primary"] = list(map(float, t))
+        summary[which]["noncopied_primary_without_bottom10"] = list(map(float, t10))
+        summary[which]["noncopied_means"] = [float(nc[~y].mean()), float(nc[y].mean())]
+        for label, keep_set in (("accepted 2024 only", accepted),
+                                ("rejected/withdrawn/desk-rejected 2024 only", not_accepted)):
+            part = [(nc_scores(r, which, keep_set), i) for i, r in enumerate(recs)]
+            part = [(s, i) for s, i in part if s is not None]
+            ys = y[[i for _, i in part]]
+            ts = auroc_ci(ys, np.array([s for s, _ in part]))
+            say(f"  E split {label}: n={len(part)} ideas, AUROC {fmt(ts)}")
+            summary[which][f"noncopied_{label.split()[0]}"] = list(map(float, ts))
+        verdicts[which] = {"ci_includes_half": bool(t[1] <= 0.5 <= t[2]),
+                           "both_means_small": bool(abs(nc[~y].mean()) < 0.01 and abs(nc[y].mean()) < 0.01)}
+
+    say("\n==== Experiment 2 kill criterion and diagnosis (plan.md) ====")
+    kill = all(v["ci_includes_half"] for v in verdicts.values())
+    say("non-copied primary AUROC 95% CI includes 0.5: " + ", ".join(
+        f"{w}={v['ci_includes_half']}" for w, v in verdicts.items()))
+    say(f"KILL the in-context measure (CI includes 0.5 under BOTH E's): {kill}")
+    say("|non-copied mean| < 0.01 nats/token in both groups: " + ", ".join(
+        f"{w}={v['both_means_small']}" for w, v in verdicts.items()) +
+        "  (True = copying only; False = uses content but does not track novelty)")
+    summary["kill"] = kill
+    summary["verdicts"] = verdicts
+
     ideas = json.loads(TRAIN.read_text(encoding="utf-8"))
     summary["per_abstract_spearman"] = per_abstract_report(recs, subs, ideas, y)
     summary["token_level"] = token_report(recs, y)
 
     secs = np.array([r["seconds"] for r in recs])
-    say("\n-- runtime (sum of per-idea compute, CPU) --")
+    say(f"\n-- runtime (sum of per-idea compute, {device_label}) --")
     say(f"{secs.sum() / 60:.1f} min for {n} ideas ({secs.mean():.1f} s/idea; base NLL is cached across ideas, so "
         f"early ideas cost more)")
     summary["runtime_minutes"] = float(secs.sum() / 60)
     out = ROOT / "results"
-    (out / f"report_n{n}.txt").write_text("\n".join(lines), encoding="utf-8")
-    (out / f"report_n{n}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    say(f"\nwrote results/report_n{n}.txt and .json")
+    (out / f"report{tag}_n{n}.txt").write_text("\n".join(lines), encoding="utf-8")
+    (out / f"report{tag}_n{n}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    say(f"\nwrote results/report{tag}_n{n}.txt and .json")
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("per_cell", type=int)
+    ap.add_argument("--scores", default=None, help="scored-ideas jsonl (default results/scored_ideas.jsonl)")
+    ap.add_argument("--tag", default="", help="suffix for report file names, e.g. _pythia1.4b")
+    ap.add_argument("--model-label", default="Pythia-160M r50f5173d")
+    ap.add_argument("--device-label", default="CPU")
+    a = ap.parse_args()
+    main(a.per_cell, a.scores, a.tag, a.model_label, a.device_label)

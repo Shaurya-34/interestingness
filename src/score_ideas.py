@@ -8,14 +8,18 @@ naive full-sequence pass at startup). Results are appended per idea to results/s
 run reuses and resumes a smaller one. For real and topic_only the per-token NLLs are also saved, with a flag per
 abstract token: 1 = its word appears in the idea ("copied"), 0 = it does not, -1 = not part of a word.
 
-Usage: python score_ideas.py PER_CELL   (25 -> 100 ideas, 75 -> 300 ideas)
+Usage: python score_ideas.py PER_CELL [--model 160m|1.4b] [--device cpu|cuda] [--dtype fp32|fp16]
+                                      [--chunk N] [--out FILE] [--limit N]
+  PER_CELL 25 -> 100 ideas, 75 -> 300 ideas. Defaults reproduce Experiment 1 (160m, CPU, fp32, chunk 8).
+  --limit N scores at most N not-yet-scored ideas (in the fixed order) and stops. On CUDA out-of-memory the
+  abstract batch is halved down to 1; this changes memory only, not the numbers.
 Train split only; novelty_score only picks which ideas are scored, it is never model input.
 """
+import argparse
 import copy
 import json
 import random
 import re
-import sys
 import time
 from pathlib import Path
 
@@ -26,8 +30,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent.parent
 TRAIN = Path(r"D:\RINoBench\data\final_benchmark_dataset\train.json")  # test.json is never opened
-MODEL = (r"D:\interestingness\hf_cache\models--EleutherAI--pythia-160m\snapshots"
-         r"\50f5173d932e8e61f858120bcb800b97af589f46")
+MODELS = {  # pinned revisions, local files only
+    "160m": r"D:\interestingness\hf_cache\models--EleutherAI--pythia-160m\snapshots"
+            r"\50f5173d932e8e61f858120bcb800b97af589f46",
+    "1.4b": r"D:\interestingness\hf_cache\models--EleutherAI--pythia-1.4b\snapshots"
+            r"\fedc38a16eea3bd36a96b906d78d11d2ce18ed79",
+}
 OUT = ROOT / "results" / "scored_ideas.jsonl"
 SEED, THRESHOLD, K, ABSTRACT_BUDGET, CHUNK, MAX_PER_CELL = 0, 0.80, 20, 256, 8, 75
 CONDS = ["real", "topic_only", "shuffled", "random", "random_short"]
@@ -64,7 +72,8 @@ def pick_ideas(ideas):
     return cells
 
 
-def main(per_cell):
+def main(per_cell, model_name="160m", device="cpu", dtype="fp32", chunk=CHUNK, out=OUT, limit=None):
+    out = Path(out)
     t_start = time.time()
     torch.manual_seed(SEED)
     np.random.seed(SEED)
@@ -88,8 +97,13 @@ def main(per_cell):
           f"over {int(excluded.any(1).sum())} ideas; E built in {time.time() - t_start:.0f}s", flush=True)
 
     # --- model and prefixes ---
-    tok = AutoTokenizer.from_pretrained(MODEL, local_files_only=True)
-    model = AutoModelForCausalLM.from_pretrained(MODEL, local_files_only=True, dtype=torch.float32).eval()
+    path = MODELS[model_name]
+    tok = AutoTokenizer.from_pretrained(path, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(
+        path, local_files_only=True, dtype={"fp32": torch.float32, "fp16": torch.float16}[dtype]).eval().to(device)
+    print(f"model pythia-{model_name} {dtype} on {device}, torch {torch.__version__}, abstract batch {chunk}", flush=True)
+    state = {"chunk": chunk, "oom_events": 0}
+    to_dev = lambda x: torch.tensor(x, device=device)
     enc = lambda s: tok(s, add_special_tokens=False)["input_ids"]
     bos, sep = [tok.eos_token_id], enc("\n\n")
     keywords = topic_keywords(ideas)
@@ -111,26 +125,39 @@ def main(per_cell):
     @torch.inference_mode()
     def nll_many(prefix, abstracts):
         """Per-token NLL tensor of each abstract given prefix; prefix run once, its KV cache reused."""
-        out = model(torch.tensor([prefix]), use_cache=True)
-        first = torch.log_softmax(out.logits[0, -1], -1)  # predicts abstract token 0
+        pre = model(to_dev([prefix]), use_cache=True)
+        first = torch.log_softmax(pre.logits[0, -1].float(), -1)  # predicts abstract token 0
         res = [None] * len(abstracts)
         by_len = sorted(range(len(abstracts)), key=lambda k: len(abstracts[k]))
-        for s in range(0, len(by_len), CHUNK):
-            ks = by_len[s:s + CHUNK]
-            L = max(len(abstracts[k]) for k in ks)
-            batch = torch.zeros(len(ks), L, dtype=torch.long)
-            for b, k in enumerate(ks):
-                batch[b, :len(abstracts[k])] = torch.tensor(abstracts[k])
-            cache = copy.deepcopy(out.past_key_values)
-            cache.batch_repeat_interleave(len(ks))
-            lg = model(input_ids=batch, past_key_values=cache, use_cache=True).logits
-            for b, k in enumerate(ks):
-                a = abstracts[k]
-                tok_nll = torch.empty(len(a))
-                tok_nll[0] = -first[a[0]]
-                if len(a) > 1:
-                    tok_nll[1:] = torch.nn.functional.cross_entropy(lg[b, :len(a) - 1], torch.tensor(a[1:]), reduction="none")
-                res[k] = tok_nll
+        s = 0
+        while s < len(by_len):
+            ks = by_len[s:s + state["chunk"]]
+            try:
+                L = max(len(abstracts[k]) for k in ks)
+                batch = torch.zeros(len(ks), L, dtype=torch.long, device=device)
+                for b, k in enumerate(ks):
+                    batch[b, :len(abstracts[k])] = to_dev(abstracts[k])
+                cache = copy.deepcopy(pre.past_key_values)
+                cache.batch_repeat_interleave(len(ks))
+                lg = model(input_ids=batch, past_key_values=cache, use_cache=True).logits.float()
+                for b, k in enumerate(ks):
+                    a = abstracts[k]
+                    tok_nll = torch.empty(len(a), device=device)
+                    tok_nll[0] = -first[a[0]]
+                    if len(a) > 1:
+                        tok_nll[1:] = torch.nn.functional.cross_entropy(lg[b, :len(a) - 1], to_dev(a[1:]), reduction="none")
+                    res[k] = tok_nll.cpu()
+                del lg, cache
+            except torch.cuda.OutOfMemoryError:
+                cache = lg = None
+                torch.cuda.empty_cache()
+                if state["chunk"] == 1:
+                    raise
+                state["chunk"] //= 2
+                state["oom_events"] += 1
+                print(f"  CUDA out of memory: abstract batch -> {state['chunk']}", flush=True)
+                continue
+            s += len(ks)
         return res
 
     def mean_nll_many(prefix, abstracts):
@@ -149,8 +176,8 @@ def main(per_cell):
 
     @torch.inference_mode()
     def naive_nll(prefix, a):
-        ids = torch.tensor([prefix + a])
-        nll = torch.nn.functional.cross_entropy(model(ids).logits[0, :-1], ids[0, 1:], reduction="none")
+        ids = to_dev([prefix + a])
+        nll = torch.nn.functional.cross_entropy(model(ids).logits[0, :-1].float(), ids[0, 1:], reduction="none")
         return float(nll[len(prefix) - 1:].mean())
 
     # --- startup check: cached path == naive path ---
@@ -163,18 +190,24 @@ def main(per_cell):
 
     # --- resume ---
     done, base_cache = set(), {}
-    if OUT.exists():
-        for line in OUT.read_text(encoding="utf-8").splitlines():
+    if out.exists():
+        for line in out.read_text(encoding="utf-8").splitlines():
             rec = json.loads(line)
             done.add(rec["idx"])
             for a, d in rec["nll"].items():
                 base_cache[int(a)] = d["base"]
     print(f"{len(done)} ideas already scored; base NLL cached for {len(base_cache)} abstracts", flush=True)
-    OUT.parent.mkdir(exist_ok=True)
+    out.parent.mkdir(exist_ok=True)
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
 
+    scored = 0
     for n, ((cell, rank, i), em, et) in enumerate(zip(order, top_m, top_t)):
         if i in done:
             continue
+        if limit is not None and scored >= limit:
+            break
+        scored += 1
         t0 = time.perf_counter()
         r = ideas[i]
         rng = random.Random(f"{SEED}:{i}")  # per-idea draws, independent of run size
@@ -221,13 +254,30 @@ def main(per_cell):
                "sim_minilm": [float(S[n, a]) for a in em], "sim_tfidf": [float(S_t[n, a]) for a in et],
                "nll": {str(a): d for a, d in nll.items()}, "tok_nll": {str(a): d for a, d in tokens.items()},
                "seconds": time.perf_counter() - t0}
-        with open(OUT, "a", encoding="utf-8") as f:
+        with open(out, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
         print(f"[{n + 1:3d}/{len(order)}] idea {i:4d} {cell:9s} abstracts {len(union):2d} "
               f"tok real={len(real)} topic={len(topic)} {rec['seconds']:5.1f}s "
               f"elapsed {(time.time() - t_start) / 60:5.1f} min", flush=True)
-    print(f"done in {(time.time() - t_start) / 60:.1f} min")
+    meta = {"model": f"pythia-{model_name}", "revision": Path(path).name, "dtype": dtype, "device": device,
+            "torch": torch.__version__, "ideas_scored_this_run": scored, "final_abstract_batch": state["chunk"],
+            "oom_events": state["oom_events"], "wall_minutes": (time.time() - t_start) / 60}
+    if device == "cuda":
+        meta["gpu"] = torch.cuda.get_device_name(0)
+        meta["peak_vram_allocated_mib"] = torch.cuda.max_memory_allocated() / 2 ** 20
+        meta["peak_vram_reserved_mib"] = torch.cuda.max_memory_reserved() / 2 ** 20
+    out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    print(f"done in {meta['wall_minutes']:.1f} min; {meta}")
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("per_cell", type=int)
+    ap.add_argument("--model", default="160m", choices=list(MODELS))
+    ap.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
+    ap.add_argument("--dtype", default="fp32", choices=["fp32", "fp16"])
+    ap.add_argument("--chunk", type=int, default=CHUNK)
+    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--limit", type=int, default=None)
+    a = ap.parse_args()
+    main(a.per_cell, a.model, a.device, a.dtype, a.chunk, a.out, a.limit)
