@@ -1,0 +1,90 @@
+﻿PARITY CHECK (run after the 1.4b job): pythia-160m r50f5173d, fp32, 5 already-scored ideas. Reference = CPU run (torch 2.14.1+cpu); candidate = GPU venv (torch 2.11.0+cu128, RTX 5050).
+5 shared ideas, 990 per-abstract NLL values
+E sets identical: True; prefix token lengths identical: True; copied flags identical: True
+max |diff| per-abstract mean NLL: 1.15e-04 nats/token (mean 2.28e-05); worst: idea 1068 abstract 1786 topic_only
+max |diff| token-level NLL: 1.15e-02 nats
+
+REPORT: 300 ideas (75 per cell), train only, Pythia-1.4B rfedc38a1 fp32, threshold 0.80
+
+-- integrity --
+ideas per cell: {'low-2022': 75, 'low-2023': 75, 'high-2022': 75, 'high-2023': 75}; low=150 high=150
+|E_minilm|=20 for all: True; |E_tfidf|=20 for all: True
+all NLLs finite: True
+prefix tokens (median / min / max): real 172/111/307, topic_only 55/29/99, shuffled 172/111/306, random 172/111/307, random_short 55/29/99
+random prefix length != real: 0 ideas; shuffled != real: 17; random_short != topic_only: 0; random fallback used: 0
+E overlap (shared of 20): mean 6.3, min 0, max 15; abstracts excluded by threshold: 7 pairs over 7 ideas
+
+-- covariates (AUROC low vs high) --
+mean top-20 MiniLM similarity: 0.486 [0.419, 0.554] (median 0.614)
+mean top-20 TF-IDF similarity: 0.464 [0.399, 0.534] (median 0.051)
+idea length in tokens: AUROC 0.600 [0.535, 0.661], median 172
+
+==== PRIMARY E = MiniLM top-20 ====
+mean score in nats/token (positive = prefix lowered NLL), by group:
+condition           low     high  real>cond            AUROC [95% CI]  rho(len)      p
+real            +0.0654  +0.0641                 0.474 [0.410, 0.537]    -0.191  0.001
+topic_only      +0.0513  +0.0494        72%      0.471 [0.407, 0.534]    -0.051  0.383
+shuffled        +0.0332  +0.0305        95%      0.452 [0.387, 0.519]    -0.107  0.065
+random          +0.0228  +0.0199        93%      0.467 [0.402, 0.532]    -0.105  0.069
+random_short    +0.0227  +0.0188        91%      0.457 [0.396, 0.524]    -0.116  0.045
+real-topic_only  +0.0141  +0.0147                 0.503 [0.439, 0.564]    -0.215  0.000
+PRIMARY AUROC 0.503 [0.439, 0.564] vs bar 0.63: point below, CI lower bound not above the bar
+primary AUROC without the bottom 10% by MiniLM top-20 similarity (drop 30, n=270): 0.500 [0.431, 0.567]
+primary, E split accepted 2024 only: n=300 ideas, mean 5.6 abstracts/idea, AUROC 0.509 [0.441, 0.571]
+primary, E split rejected/withdrawn/desk-rejected 2024 only: n=300 ideas, mean 14.4 abstracts/idea, AUROC 0.503 [0.437, 0.564]
+-- NON-COPIED-token primary (Experiment 2 primary), E=minilm --
+mean low -0.0208 high -0.0202; AUROC 0.504 [0.443, 0.571]; Spearman with idea length rho=-0.201 (p=0.000)
+  without the bottom 10% by MiniLM top-20 similarity (n=270): 0.501 [0.432, 0.570]
+  E split accepted 2024 only: n=300 ideas, AUROC 0.473 [0.404, 0.538]
+  E split rejected/withdrawn/desk-rejected 2024 only: n=300 ideas, AUROC 0.520 [0.458, 0.586]
+
+==== ROBUSTNESS E = TF-IDF top-20 ====
+mean score in nats/token (positive = prefix lowered NLL), by group:
+condition           low     high  real>cond            AUROC [95% CI]  rho(len)      p
+real            +0.0601  +0.0495                 0.474 [0.413, 0.542]    -0.120  0.037
+topic_only      +0.0460  +0.0356        74%      0.468 [0.406, 0.531]    -0.016  0.783
+shuffled        +0.0257  +0.0147        92%      0.489 [0.422, 0.556]    -0.079  0.173
+random          +0.0174  +0.0088        90%      0.473 [0.408, 0.537]    -0.010  0.861
+random_short    +0.0190  +0.0019        89%      0.448 [0.386, 0.516]    -0.023  0.693
+real-topic_only  +0.0141  +0.0139                 0.503 [0.438, 0.567]    -0.169  0.003
+PRIMARY AUROC 0.503 [0.438, 0.567] vs bar 0.63: point below, CI lower bound not above the bar
+primary AUROC without the bottom 10% by MiniLM top-20 similarity (drop 30, n=270): 0.500 [0.428, 0.568]
+primary, E split accepted 2024 only: n=297 ideas, mean 5.5 abstracts/idea, AUROC 0.537 [0.469, 0.602]
+primary, E split rejected/withdrawn/desk-rejected 2024 only: n=300 ideas, mean 14.6 abstracts/idea, AUROC 0.497 [0.432, 0.561]
+-- NON-COPIED-token primary (Experiment 2 primary), E=tfidf --
+mean low -0.0301 high -0.0295; AUROC 0.501 [0.434, 0.568]; Spearman with idea length rho=-0.230 (p=0.000)
+  without the bottom 10% by MiniLM top-20 similarity (n=270): 0.505 [0.431, 0.573]
+  E split accepted 2024 only: n=297 ideas, AUROC 0.493 [0.428, 0.562]
+  E split rejected/withdrawn/desk-rejected 2024 only: n=300 ideas, AUROC 0.508 [0.447, 0.575]
+
+==== Experiment 2 kill criterion and diagnosis (plan.md) ====
+non-copied primary AUROC 95% CI includes 0.5: minilm=True, tfidf=True
+KILL the in-context measure (CI includes 0.5 under BOTH E's): True
+|non-copied mean| < 0.01 nats/token in both groups: minilm=False, tfidf=False  (True = copying only; False = uses content but does not track novelty)
+
+==== per-abstract saving (nats/token) by E membership ====
+group          pairs     real  topic_only  real-topic  overlap
+both            1888  +0.0882     +0.0579     +0.0303    0.154
+minilm_only     4112  +0.0539     +0.0469     +0.0071    0.115
+tfidf_only      4112  +0.0395     +0.0329     +0.0065    0.141
+all            10112  +0.0545     +0.0433     +0.0112    0.133
+Spearman of per-abstract saving with word overlap (fraction of the abstract's unique content words found in the idea):
+  all          real_saving  rho=+0.212 (p=1.12e-102, n=10112)
+  all          primary      rho=+0.146 (p=1.37e-49, n=10112)
+  both         real_saving  rho=+0.222 (p=1.92e-22, n=1888)
+  both         primary      rho=+0.165 (p=4.7e-13, n=1888)
+  minilm_only  real_saving  rho=+0.157 (p=3.35e-24, n=4112)
+  minilm_only  primary      rho=+0.079 (p=4.04e-07, n=4112)
+  tfidf_only   real_saving  rho=+0.157 (p=5.38e-24, n=4112)
+  tfidf_only   primary      rho=+0.098 (p=3.21e-10, n=4112)
+  within-idea Spearman(real saving, overlap): mean +0.183, median +0.182 over 300 ideas (pooled pairs are not independent)
+
+==== primary score by token type (real - topic_only per token) ====
+abstract tokens: not in idea 58.4%, copied (word in idea) 28.0%, not a word 13.6%; token-level means disagree with stored means for 0 abstracts
+E=minilm  non-copied tokens (word NOT in idea)   mean low -0.0208 high -0.0202 AUROC 0.504 [0.443, 0.571] (20.0 abstracts/idea)
+E=minilm  copied tokens (word in idea)           mean low +0.1235 high +0.1222 AUROC 0.497 [0.431, 0.561] (20.0 abstracts/idea)
+E=tfidf   non-copied tokens (word NOT in idea)   mean low -0.0301 high -0.0295 AUROC 0.501 [0.434, 0.568] (19.9 abstracts/idea)
+E=tfidf   copied tokens (word in idea)           mean low +0.1367 high +0.1397 AUROC 0.524 [0.462, 0.591] (20.0 abstracts/idea)
+
+-- runtime (sum of per-idea compute, GPU RTX 5050) --
+133.3 min for 300 ideas (26.7 s/idea; base NLL is cached across ideas, so early ideas cost more)

@@ -1,0 +1,69 @@
+REPORT: 100 ideas (25 per cell), train only, Pythia-160M r50f5173d, threshold 0.80
+
+-- integrity --
+ideas per cell: {'low-2022': 25, 'low-2023': 25, 'high-2022': 25, 'high-2023': 25}; low=50 high=50
+|E_minilm|=20 for all: True; |E_tfidf|=20 for all: True
+all NLLs finite: True
+prefix tokens (median / min / max): real 167/111/289, topic_only 53/29/99, shuffled 166/111/289, random 167/111/289, random_short 53/29/99
+random prefix length != real: 0 ideas; shuffled != real: 6; random_short != topic_only: 0; random fallback used: 0
+E overlap (shared of 20): mean 6.1, min 0, max 14; abstracts excluded by threshold: 2 pairs over 2 ideas
+
+-- covariates (AUROC low vs high) --
+mean top-20 MiniLM similarity: 0.511 [0.396, 0.621] (median 0.616)
+mean top-20 TF-IDF similarity: 0.454 [0.342, 0.573] (median 0.052)
+idea length in tokens: AUROC 0.667 [0.554, 0.768], median 167
+
+==== PRIMARY E = MiniLM top-20 ====
+mean score in nats/token (positive = prefix lowered NLL), by group:
+condition           low     high  real>cond            AUROC [95% CI]  rho(len)      p
+real            +0.0661  +0.0727                 0.546 [0.429, 0.662]    -0.055  0.589
+topic_only      +0.0411  +0.0408        88%      0.499 [0.382, 0.622]    -0.345  0.000
+shuffled        -0.1167  -0.1310       100%      0.424 [0.307, 0.539]    -0.246  0.014
+random          +0.0016  -0.0004        98%      0.455 [0.345, 0.567]    -0.068  0.504
+random_short    +0.0009  +0.0004        97%      0.486 [0.363, 0.598]    -0.136  0.177
+real-topic_only  +0.0251  +0.0319                 0.564 [0.448, 0.676]    +0.179  0.075
+PRIMARY AUROC 0.564 [0.448, 0.676] vs bar 0.63: point below, CI lower bound not above the bar
+primary AUROC without the bottom 10% by MiniLM top-20 similarity (drop 10, n=90): 0.555 [0.428, 0.679]
+primary, E split accepted 2024 only: n=100 ideas, mean 5.4 abstracts/idea, AUROC 0.585 [0.469, 0.690]
+primary, E split rejected/withdrawn/desk-rejected 2024 only: n=100 ideas, mean 14.6 abstracts/idea, AUROC 0.564 [0.446, 0.679]
+
+==== ROBUSTNESS E = TF-IDF top-20 ====
+mean score in nats/token (positive = prefix lowered NLL), by group:
+condition           low     high  real>cond            AUROC [95% CI]  rho(len)      p
+real            +0.0519  +0.0492                 0.550 [0.429, 0.659]    +0.080  0.429
+topic_only      +0.0354  +0.0414        86%      0.558 [0.444, 0.666]    -0.144  0.154
+shuffled        -0.1308  -0.1569        99%      0.408 [0.300, 0.515]    -0.174  0.083
+random          -0.0144  -0.0130        95%      0.513 [0.394, 0.624]    +0.088  0.384
+random_short    -0.0143  -0.0142        97%      0.517 [0.384, 0.634]    -0.025  0.807
+real-topic_only  +0.0166  +0.0078                 0.527 [0.404, 0.639]    +0.178  0.076
+PRIMARY AUROC 0.527 [0.404, 0.639] vs bar 0.63: point below, CI lower bound not above the bar
+primary AUROC without the bottom 10% by MiniLM top-20 similarity (drop 10, n=90): 0.513 [0.391, 0.632]
+primary, E split accepted 2024 only: n=98 ideas, mean 5.5 abstracts/idea, AUROC 0.515 [0.400, 0.631]
+primary, E split rejected/withdrawn/desk-rejected 2024 only: n=100 ideas, mean 14.6 abstracts/idea, AUROC 0.541 [0.423, 0.652]
+
+==== per-abstract saving (nats/token) by E membership ====
+group          pairs     real  topic_only  real-topic  overlap
+both             606  +0.0967     +0.0447     +0.0519    0.154
+minilm_only     1394  +0.0576     +0.0393     +0.0183    0.116
+tfidf_only      1394  +0.0306     +0.0356     -0.0051    0.140
+all             3394  +0.0535     +0.0388     +0.0147    0.133
+Spearman of per-abstract saving with word overlap (fraction of the abstract's unique content words found in the idea):
+  all          real_saving  rho=+0.267 (p=1.69e-56, n=3394)
+  all          primary      rho=+0.235 (p=7.27e-44, n=3394)
+  both         real_saving  rho=+0.287 (p=5.47e-13, n=606)
+  both         primary      rho=+0.281 (p=1.71e-12, n=606)
+  minilm_only  real_saving  rho=+0.234 (p=7.52e-19, n=1394)
+  minilm_only  primary      rho=+0.178 (p=2.1e-11, n=1394)
+  tfidf_only   real_saving  rho=+0.210 (p=2.71e-15, n=1394)
+  tfidf_only   primary      rho=+0.171 (p=1.32e-10, n=1394)
+  within-idea Spearman(real saving, overlap): mean +0.179, median +0.193 over 100 ideas (pooled pairs are not independent)
+
+==== primary score by token type (real - topic_only per token) ====
+abstract tokens: not in idea 58.8%, copied (word in idea) 27.7%, not a word 13.5%; token-level means disagree with stored means for 0 abstracts
+E=minilm  non-copied tokens (word NOT in idea)   mean low -0.0071 high -0.0052 AUROC 0.537 [0.419, 0.656] (20.0 abstracts/idea)
+E=minilm  copied tokens (word in idea)           mean low +0.1395 high +0.1613 AUROC 0.592 [0.479, 0.700] (20.0 abstracts/idea)
+E=tfidf   non-copied tokens (word NOT in idea)   mean low -0.0172 high -0.0167 AUROC 0.516 [0.393, 0.629] (19.9 abstracts/idea)
+E=tfidf   copied tokens (word in idea)           mean low +0.1528 high +0.1541 AUROC 0.550 [0.434, 0.659] (20.0 abstracts/idea)
+
+-- runtime (sum of per-idea compute, CPU) --
+58.5 min for 100 ideas (35.1 s/idea; base NLL is cached across ideas, so early ideas cost more)

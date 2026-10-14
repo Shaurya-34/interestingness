@@ -1,0 +1,14 @@
+{
+  "model": "pythia-1.4b",
+  "revision": "fedc38a16eea3bd36a96b906d78d11d2ce18ed79",
+  "dtype": "fp32",
+  "device": "cuda",
+  "torch": "2.11.0+cu128",
+  "ideas_scored_this_run": 290,
+  "final_abstract_batch": 2,
+  "oom_events": 0,
+  "wall_minutes": 122.69998116493225,
+  "gpu": "NVIDIA GeForce RTX 5050 Laptop GPU",
+  "peak_vram_allocated_mib": 6161.7421875,
+  "peak_vram_reserved_mib": 6688.0
+}

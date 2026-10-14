@@ -1,0 +1,5 @@
+﻿PARITY CHECK (run after the 1.4b job): pythia-160m r50f5173d, fp32, 5 already-scored ideas. Reference = CPU run (torch 2.14.1+cpu); candidate = GPU venv (torch 2.11.0+cu128, RTX 5050).
+5 shared ideas, 990 per-abstract NLL values
+E sets identical: True; prefix token lengths identical: True; copied flags identical: True
+max |diff| per-abstract mean NLL: 1.15e-04 nats/token (mean 2.28e-05); worst: idea 1068 abstract 1786 topic_only
+max |diff| token-level NLL: 1.15e-02 nats

@@ -1,0 +1,28 @@
+300 ideas (150 low / 150 high), same ideas, E, conditions, threshold, seeds
+E identical across the two files: True
+
+=== E = MiniLM top-20 (primary E) ===
+score                              160m low 160m high         160m AUROC [CI]    1.4b low 1.4b high         1.4b AUROC [CI]
+real (saving vs no idea)            +0.0683   +0.0711    0.517 [0.451, 0.581]     +0.0654   +0.0641    0.474 [0.407, 0.537]
+topic_only (saving)                 +0.0415   +0.0425    0.502 [0.442, 0.570]     +0.0513   +0.0494    0.471 [0.404, 0.539]
+shuffled (saving)                   -0.1208   -0.1255    0.482 [0.416, 0.542]     +0.0332   +0.0305    0.452 [0.391, 0.525]
+random (saving)                     +0.0010   -0.0001    0.479 [0.418, 0.541]     +0.0228   +0.0199    0.467 [0.402, 0.531]
+random_short (saving)               +0.0007   -0.0008    0.482 [0.422, 0.543]     +0.0227   +0.0188    0.457 [0.393, 0.521]
+primary, all tokens (real-topic)    +0.0268   +0.0286    0.518 [0.453, 0.582]     +0.0141   +0.0147    0.503 [0.439, 0.567]
+PRIMARY non-copied tokens           -0.0083   -0.0079    0.515 [0.448, 0.580]     -0.0208   -0.0202    0.504 [0.444, 0.571]
+copied tokens (real-topic)          +0.1499   +0.1521    0.512 [0.444, 0.578]     +0.1235   +0.1222    0.497 [0.430, 0.561]
+
+=== E = TF-IDF top-20 (robustness E) ===
+score                              160m low 160m high         160m AUROC [CI]    1.4b low 1.4b high         1.4b AUROC [CI]
+real (saving vs no idea)            +0.0620   +0.0426    0.524 [0.459, 0.591]     +0.0601   +0.0495    0.474 [0.413, 0.544]
+topic_only (saving)                 +0.0386   +0.0413    0.527 [0.466, 0.596]     +0.0460   +0.0356    0.468 [0.404, 0.534]
+shuffled (saving)                   -0.1289   -0.1522    0.453 [0.391, 0.513]     +0.0257   +0.0147    0.489 [0.423, 0.554]
+random (saving)                     -0.0077   -0.0267    0.475 [0.415, 0.542]     +0.0174   +0.0088    0.473 [0.408, 0.537]
+random_short (saving)               -0.0091   -0.0270    0.467 [0.403, 0.529]     +0.0190   +0.0019    0.448 [0.386, 0.516]
+primary, all tokens (real-topic)    +0.0234   +0.0013    0.506 [0.437, 0.571]     +0.0141   +0.0139    0.503 [0.441, 0.568]
+PRIMARY non-copied tokens           -0.0177   -0.0166    0.518 [0.451, 0.583]     -0.0301   -0.0295    0.501 [0.437, 0.572]
+copied tokens (real-topic)          +0.1669   +0.1474    0.504 [0.434, 0.572]     +0.1367   +0.1397    0.524 [0.453, 0.587]
+
+runtime 160m: 156.7 min for 300 ideas (31.3 s/idea)
+
+runtime 1.4b: 133.3 min for 300 ideas (26.7 s/idea)
