@@ -43,3 +43,10 @@ Same frozen design as above except the model and the primary score below. Any la
 * Hardware and precision: separate CUDA venv (`.venv-cuda`), CPU venv untouched. Abstract batch size is reduced (down to 1) before any precision change. If fp32 still does not fit, use fp16, log it, and rerun the parity check in fp16.
 * Parity check before the 1.4b run: pythia-160m on GPU, fp32, 5 ideas already scored on CPU; report the max difference from the CPU NLLs.
 * Pinned model revision: pythia-1.4b fedc38a16eea3bd36a96b906d78d11d2ce18ed79.
+
+## Horizon toy
+Separate from the interestingness pipeline (no test.json, data/ or src/score_ideas.py). Code, results and plots in `experiments/horizon_toy/`. Deep linear net, prediction horizon A vs internalization (after Ratzon & Barak, arXiv 2511.09290); the readings and the full pre-declared procedure are in log.md (Week 2, 2026-10-19), written before any run.
+
+* Step 1: exact reproduction, `python toy_horizon.py --A 1 2 3 5 8 10 14 20 --L 6 2 --seeds 5 --out results/main.jsonl`, no code change; stop and report on any disagreement above 0.1 with the reference cells.
+* Step 2a: `--opt sgd`, lr from {0.03, 0.1, 0.3, 1.0} chosen by train metrics only. Step 2b: held-out accuracy vs fixed N for A in {3,5,8,14}, N in {75,130,178,270}, 10 seeds. Step 2c: S=60, A in {2,4,6,10,16,24,30}, 5 seeds, smallest A with held-out accuracy >= 0.9.
+* Any control added after the first result is labelled POST HOC.
