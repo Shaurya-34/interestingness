@@ -13,7 +13,7 @@ Additions that are NOT in the paper (ours):
   * --forward-only: actions 0..A only ("predict k steps ahead", no backwards jumps)
 numpy only; no torch needed.
 """
-import argparse, json, time
+import argparse, json, os, time
 import numpy as np
 
 
@@ -43,13 +43,28 @@ def log_softmax(z):
     return z - np.log(np.exp(z).sum(1, keepdims=True))
 
 
-def train(Ws, X, y, S, epochs, lr):
+def save_ckpt(path, Ws, m, v, t):
+    """Atomic checkpoint: weights, Adam moments and the epoch counter (added; not in the original)."""
+    tmp = path + ".tmp.npz"
+    np.savez(tmp, t=t, **{f"W{i}": W for i, W in enumerate(Ws)}, **{f"m{i}": x for i, x in enumerate(m)},
+             **{f"v{i}": x for i, x in enumerate(v)})
+    os.replace(tmp, path)
+
+
+def train(Ws, X, y, S, epochs, lr, ckpt=None, ckpt_every=500):
     Y = np.eye(S)[y]
     m = [np.zeros_like(W) for W in Ws]
     v = [np.zeros_like(W) for W in Ws]
     b1, b2, eps = 0.9, 0.999, 1e-8
     N = len(X)
-    for t in range(1, epochs + 1):
+    t0 = 0
+    if ckpt and os.path.exists(ckpt):  # resume exactly where an interrupted run stopped
+        with np.load(ckpt) as z:  # closed right away: Windows cannot replace an open file at the next save
+            t0 = int(z["t"])
+            for i in range(len(Ws)):
+                Ws[i][...] = z[f"W{i}"]
+                m[i], v[i] = z[f"m{i}"].copy(), z[f"v{i}"].copy()
+    for t in range(t0 + 1, epochs + 1):
         hs = forward(Ws, X)
         d = (np.exp(log_softmax(hs[-1])) - Y) / N
         grads = [None] * len(Ws)
@@ -60,6 +75,8 @@ def train(Ws, X, y, S, epochs, lr):
             m[i] = b1 * m[i] + (1 - b1) * g
             v[i] = b2 * v[i] + (1 - b2) * g * g
             Ws[i] -= lr * (m[i] / (1 - b1 ** t)) / (np.sqrt(v[i] / (1 - b2 ** t)) + eps)
+        if ckpt and t % ckpt_every == 0 and t < epochs:
+            save_ckpt(ckpt, Ws, m, v, t)
     return Ws
 
 
@@ -94,7 +111,8 @@ def train_sgd(Ws, X, y, S, epochs, lr, tol):
     return Ws, dict(epochs_used=t, train_loss_final=loss, loss_finite=finite, max_loss_spike=float(max_spike))
 
 
-def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1, opt="adam", tol=0.01):
+def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1, opt="adam", tol=0.01,
+            ckpt_dir=None, ckpt_every=500):
     rng = np.random.default_rng(seed)
     P = make_pairs(S, A, fwd)
     X, y = encode(P, S, A, fwd)
@@ -111,7 +129,13 @@ def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1, opt="
     Ws = [rng.normal(0, gain * np.sqrt(2 / (i + o)), (o, i)) for i, o in zip(dims[:-1], dims[1:])]
     info = None
     if opt == "adam":
-        Ws = train(Ws, X[tr], y[tr], S, epochs, lr)
+        ckpt = None
+        if ckpt_dir:  # one checkpoint file per run; deleted when the run finishes
+            os.makedirs(ckpt_dir, exist_ok=True)
+            ckpt = os.path.join(ckpt_dir, f"S{S}_A{A}_L{L}_H{H}_s{seed}_e{epochs}_lr{lr}_g{gain}_f{int(fwd)}_n{fixed_n}.npz")
+        Ws = train(Ws, X[tr], y[tr], S, epochs, lr, ckpt, ckpt_every)
+        if ckpt and os.path.exists(ckpt):
+            os.remove(ckpt)
     else:
         Ws, info = train_sgd(Ws, X[tr], y[tr], S, epochs, lr, tol)
         if not info["loss_finite"]:  # diverged: no meaningful metrics
@@ -159,15 +183,18 @@ if __name__ == "__main__":
     ap.add_argument("--fixed-n", type=int, default=None)
     ap.add_argument("--opt", choices=["adam", "sgd"], default="adam", help="sgd = full-batch GD (added, not in the original)")
     ap.add_argument("--tol", type=float, default=0.01, help="sgd early-stop train loss (with 100%% train accuracy)")
+    ap.add_argument("--seed-start", type=int, default=0, help="first seed to run (resume after an interruption)")
+    ap.add_argument("--ckpt-dir", default=None, help="save a checkpoint every --ckpt-every epochs and resume from it")
+    ap.add_argument("--ckpt-every", type=int, default=500)
     ap.add_argument("--out", default="results.jsonl")
     a = ap.parse_args()
     with open(a.out, "a") as f:
         for L in a.L:
             for A in a.A:
-                for s in range(a.seeds):
+                for s in range(a.seed_start, a.seeds):
                     t0 = time.time()
                     r = run_one(a.S, A, L, a.H, s, a.epochs, a.lr, a.gain, a.forward_only, a.fixed_n,
-                                opt=a.opt, tol=a.tol)
+                                opt=a.opt, tol=a.tol, ckpt_dir=a.ckpt_dir, ckpt_every=a.ckpt_every)
                     r["secs"] = round(time.time() - t0, 1)
                     f.write(json.dumps(r) + "\n"); f.flush()
                     print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()}, flush=True)
