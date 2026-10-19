@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Toy experiment: prediction horizon vs internalization.
+
+Setting follows Ratzon & Barak (arXiv 2511.09290, Sec. 3.1): S states on a line,
+input = onehot(state) + onehot(action), target = onehot(state + action),
+action a in [-A, A]. A is the "prediction horizon". The latent structure (a line)
+is never given to the network. Deep linear net, cross-entropy.
+
+Additions that are NOT in the paper (ours):
+  * held-out (state, action) pairs scored for accuracy AND code length in bits
+  * "compression progress" CP = log2(S) - mean NLL(bits), on train pairs and on held-out pairs
+  * --fixed-n: same number of training rows at every A (separates horizon from data quantity)
+  * --forward-only: actions 0..A only ("predict k steps ahead", no backwards jumps)
+numpy only; no torch needed.
+"""
+import argparse, json, time
+import numpy as np
+
+
+def make_pairs(S, A, fwd):
+    lo = 0 if fwd else -A
+    return np.array([(s, a) for s in range(S) for a in range(lo, A + 1) if 0 <= s + a < S])
+
+
+def encode(P, S, A, fwd):
+    na = (A + 1) if fwd else (2 * A + 1)
+    off = 0 if fwd else A
+    X = np.zeros((len(P), S + na))
+    X[np.arange(len(P)), P[:, 0]] = 1
+    X[np.arange(len(P)), S + P[:, 1] + off] = 1
+    return X, P[:, 0] + P[:, 1]
+
+
+def forward(Ws, X):
+    hs = [X]
+    for W in Ws:
+        hs.append(hs[-1] @ W.T)
+    return hs
+
+
+def log_softmax(z):
+    z = z - z.max(1, keepdims=True)
+    return z - np.log(np.exp(z).sum(1, keepdims=True))
+
+
+def train(Ws, X, y, S, epochs, lr):
+    Y = np.eye(S)[y]
+    m = [np.zeros_like(W) for W in Ws]
+    v = [np.zeros_like(W) for W in Ws]
+    b1, b2, eps = 0.9, 0.999, 1e-8
+    N = len(X)
+    for t in range(1, epochs + 1):
+        hs = forward(Ws, X)
+        d = (np.exp(log_softmax(hs[-1])) - Y) / N
+        grads = [None] * len(Ws)
+        for i in reversed(range(len(Ws))):
+            grads[i] = d.T @ hs[i]
+            d = d @ Ws[i]
+        for i, g in enumerate(grads):
+            m[i] = b1 * m[i] + (1 - b1) * g
+            v[i] = b2 * v[i] + (1 - b2) * g * g
+            Ws[i] -= lr * (m[i] / (1 - b1 ** t)) / (np.sqrt(v[i] / (1 - b2 ** t)) + eps)
+    return Ws
+
+
+def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1):
+    rng = np.random.default_rng(seed)
+    P = make_pairs(S, A, fwd)
+    X, y = encode(P, S, A, fwd)
+    perm = rng.permutation(len(P))
+    nho = max(1, int(round(ho_frac * len(P))))
+    ho, tr = perm[:nho], perm[nho:]
+    if fixed_n is not None:
+        tr = tr[:fixed_n]
+    # keep only held-out pairs whose source, action and target were each seen in training
+    # (so they are new COMBINATIONS, not new symbols)
+    ok = (np.isin(P[ho, 0], P[tr, 0]) & np.isin(P[ho, 1], P[tr, 1]) & np.isin(y[ho], y[tr]))
+    ho = ho[ok]
+    dims = [X.shape[1]] + [H] * (L - 1) + [S]
+    Ws = [rng.normal(0, gain * np.sqrt(2 / (i + o)), (o, i)) for i, o in zip(dims[:-1], dims[1:])]
+    Ws = train(Ws, X[tr], y[tr], S, epochs, lr)
+    hs = forward(Ws, X)
+    logp = log_softmax(hs[-1])
+    nll = -logp[np.arange(len(y)), y] / np.log(2)
+    acc = logp.argmax(1) == y
+    mae = np.abs(logp.argmax(1) - y)  # error in states along the line
+    hid = hs[-2]
+    Hc = hid - hid.mean(0)
+    lam = np.linalg.eigvalsh(Hc.T @ Hc / len(Hc))
+    PR = float(lam.sum() ** 2 / (lam ** 2).sum())
+    U, sv, Vt = np.linalg.svd(Hc, full_matrices=False)
+    pcs = Hc @ Vt[:3].T
+    r2_1 = float(np.corrcoef(pcs[:, 0], y)[0, 1] ** 2)
+    Z = np.c_[np.ones(len(y)), pcs]
+    beta = np.linalg.lstsq(Z, y.astype(float), rcond=None)[0]
+    r2_3 = float(1 - ((y - Z @ beta) ** 2).sum() / ((y - y.mean()) ** 2).sum())
+    base = np.log2(S)
+    # robust coder: 99% model + 1% uniform, so one confident mistake costs at most log2(100*S) bits
+    logp_mix = np.log(0.99 * np.exp(logp) + 0.01 / S)
+    nll_mix = -logp_mix[np.arange(len(y)), y] / np.log(2)
+    return dict(S=S, A=A, L=L, H=H, seed=seed, fwd=fwd, fixed_n=fixed_n, n_train=int(len(tr)),
+                n_heldout=int(len(ho)), train_acc=float(acc[tr].mean()), ho_acc=float(acc[ho].mean()), ho_mae=float(mae[ho].mean()),
+                PR=PR, R2_pc1=r2_1, R2_pc3=r2_3,
+                CP_train=float(base - nll[tr].mean()), CP_heldout=float(base - nll[ho].mean()),
+                CPm_train=float(base - nll_mix[tr].mean()), CPm_heldout=float(base - nll_mix[ho].mean()))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--S", type=int, default=30)
+    ap.add_argument("--A", type=int, nargs="+", default=[1, 2, 3, 5, 8, 10, 14])
+    ap.add_argument("--L", type=int, nargs="+", default=[6])
+    ap.add_argument("--H", type=int, default=48)
+    ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--epochs", type=int, default=1500)
+    ap.add_argument("--lr", type=float, default=3e-3)
+    ap.add_argument("--gain", type=float, default=0.4)
+    ap.add_argument("--forward-only", action="store_true")
+    ap.add_argument("--fixed-n", type=int, default=None)
+    ap.add_argument("--out", default="results.jsonl")
+    a = ap.parse_args()
+    with open(a.out, "a") as f:
+        for L in a.L:
+            for A in a.A:
+                for s in range(a.seeds):
+                    t0 = time.time()
+                    r = run_one(a.S, A, L, a.H, s, a.epochs, a.lr, a.gain, a.forward_only, a.fixed_n)
+                    r["secs"] = round(time.time() - t0, 1)
+                    f.write(json.dumps(r) + "\n"); f.flush()
+                    print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()}, flush=True)
