@@ -50,3 +50,11 @@ Separate from the interestingness pipeline (no test.json, data/ or src/score_ide
 * Step 1: exact reproduction, `python toy_horizon.py --A 1 2 3 5 8 10 14 20 --L 6 2 --seeds 5 --out results/main.jsonl`, no code change; stop and report on any disagreement above 0.1 with the reference cells.
 * Step 2a: `--opt sgd`, lr from {0.03, 0.1, 0.3, 1.0} chosen by train metrics only. Step 2b: held-out accuracy vs fixed N for A in {3,5,8,14}, N in {75,130,178,270}, 10 seeds. Step 2c: S=60, A in {2,4,6,10,16,24,30}, 5 seeds, smallest A with held-out accuracy >= 0.9.
 * Any control added after the first result is labelled POST HOC.
+
+Status (2026-10-19, all runs finished; details and numbers in log.md Week 2 and `experiments/horizon_toy/results/horizon_step2_analysis.txt`):
+* Step 1 reproduced the reference (no cell off by more than 0.012).
+* 2a: dropped by decision (option 3). The protocol (fixed lr, <= 20,000 epochs, gain 0.4, L=6) does not train large-A nets with plain GD; the paper's GD runs use up to 100k epochs with an adaptive lr and that was not tested; reading (a) not assessed. Reason: our real runs use AdamW, so this only tests the paper's theory.
+* 2b: at equal N larger A is worse (not covered by the pre-declared readings, so POST HOC); equal N is not equal coverage.
+* 2c: the declared S=60 config does not train (no A reaches 0.9). POST HOC width/epoch controls: no config trains every A; only H=48 / 6000 epochs reaches 0.9, at A=6 (A/S 0.100, bracket 0.067-0.100) vs 0.100-0.167 at S=30. Reading (c) not cleanly assessed.
+* Tooling: `run_parallel.py` with `--resume` and optional in-run checkpoints (`--ckpt-dir`), tested by `test_resume.py`.
+* Unverified: Step 1 reference numbers, the paper's A_thresh/S read by eye, and that the S=60 failure is optimisation budget rather than capacity.
