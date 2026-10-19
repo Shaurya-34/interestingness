@@ -63,7 +63,38 @@ def train(Ws, X, y, S, epochs, lr):
     return Ws
 
 
-def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1):
+def train_sgd(Ws, X, y, S, epochs, lr, tol):
+    """Full-batch gradient descent on the same loss and init as `train` (added for --opt sgd, not in the original).
+
+    Stops early once train accuracy is 100% and train loss <= tol, else after `epochs`. Also returns training-only
+    diagnostics used to choose the learning rate: epochs used, final loss, whether the loss stayed finite, and the
+    largest rise of the loss above its running minimum.
+    """
+    Y = np.eye(S)[y]
+    N = len(X)
+    run_min, max_spike, finite, t = np.inf, 0.0, True, 0
+    for t in range(epochs + 1):
+        hs = forward(Ws, X)
+        logp = log_softmax(hs[-1])
+        loss = float(-logp[np.arange(N), y].mean())
+        if not np.isfinite(loss):
+            finite = False
+            break
+        max_spike = max(max_spike, loss - run_min) if np.isfinite(run_min) else 0.0
+        run_min = min(run_min, loss)
+        if t == epochs or (loss <= tol and bool((logp.argmax(1) == y).all())):
+            break
+        d = (np.exp(logp) - Y) / N
+        grads = [None] * len(Ws)
+        for i in reversed(range(len(Ws))):
+            grads[i] = d.T @ hs[i]
+            d = d @ Ws[i]
+        for i, g in enumerate(grads):
+            Ws[i] -= lr * g
+    return Ws, dict(epochs_used=t, train_loss_final=loss, loss_finite=finite, max_loss_spike=float(max_spike))
+
+
+def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1, opt="adam", tol=0.01):
     rng = np.random.default_rng(seed)
     P = make_pairs(S, A, fwd)
     X, y = encode(P, S, A, fwd)
@@ -78,7 +109,14 @@ def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1):
     ho = ho[ok]
     dims = [X.shape[1]] + [H] * (L - 1) + [S]
     Ws = [rng.normal(0, gain * np.sqrt(2 / (i + o)), (o, i)) for i, o in zip(dims[:-1], dims[1:])]
-    Ws = train(Ws, X[tr], y[tr], S, epochs, lr)
+    info = None
+    if opt == "adam":
+        Ws = train(Ws, X[tr], y[tr], S, epochs, lr)
+    else:
+        Ws, info = train_sgd(Ws, X[tr], y[tr], S, epochs, lr, tol)
+        if not info["loss_finite"]:  # diverged: no meaningful metrics
+            return dict(S=S, A=A, L=L, H=H, seed=seed, fwd=fwd, fixed_n=fixed_n, n_train=int(len(tr)),
+                        n_heldout=int(len(ho)), opt=opt, lr=lr, train_acc=float("nan"), ho_acc=float("nan"), **info)
     hs = forward(Ws, X)
     logp = log_softmax(hs[-1])
     nll = -logp[np.arange(len(y)), y] / np.log(2)
@@ -98,11 +136,13 @@ def run_one(S, A, L, H, seed, epochs, lr, gain, fwd, fixed_n, ho_frac=0.1):
     # robust coder: 99% model + 1% uniform, so one confident mistake costs at most log2(100*S) bits
     logp_mix = np.log(0.99 * np.exp(logp) + 0.01 / S)
     nll_mix = -logp_mix[np.arange(len(y)), y] / np.log(2)
-    return dict(S=S, A=A, L=L, H=H, seed=seed, fwd=fwd, fixed_n=fixed_n, n_train=int(len(tr)),
-                n_heldout=int(len(ho)), train_acc=float(acc[tr].mean()), ho_acc=float(acc[ho].mean()), ho_mae=float(mae[ho].mean()),
-                PR=PR, R2_pc1=r2_1, R2_pc3=r2_3,
-                CP_train=float(base - nll[tr].mean()), CP_heldout=float(base - nll[ho].mean()),
-                CPm_train=float(base - nll_mix[tr].mean()), CPm_heldout=float(base - nll_mix[ho].mean()))
+    rec = dict(S=S, A=A, L=L, H=H, seed=seed, fwd=fwd, fixed_n=fixed_n, n_train=int(len(tr)),
+               n_heldout=int(len(ho)), train_acc=float(acc[tr].mean()), ho_acc=float(acc[ho].mean()), ho_mae=float(mae[ho].mean()),
+               PR=PR, R2_pc1=r2_1, R2_pc3=r2_3,
+               CP_train=float(base - nll[tr].mean()), CP_heldout=float(base - nll[ho].mean()),
+               CPm_train=float(base - nll_mix[tr].mean()), CPm_heldout=float(base - nll_mix[ho].mean()))
+    rec.update(opt=opt, lr=lr, **(info or {}))  # added fields; the original fields above are unchanged
+    return rec
 
 
 if __name__ == "__main__":
@@ -117,6 +157,8 @@ if __name__ == "__main__":
     ap.add_argument("--gain", type=float, default=0.4)
     ap.add_argument("--forward-only", action="store_true")
     ap.add_argument("--fixed-n", type=int, default=None)
+    ap.add_argument("--opt", choices=["adam", "sgd"], default="adam", help="sgd = full-batch GD (added, not in the original)")
+    ap.add_argument("--tol", type=float, default=0.01, help="sgd early-stop train loss (with 100%% train accuracy)")
     ap.add_argument("--out", default="results.jsonl")
     a = ap.parse_args()
     with open(a.out, "a") as f:
@@ -124,7 +166,8 @@ if __name__ == "__main__":
             for A in a.A:
                 for s in range(a.seeds):
                     t0 = time.time()
-                    r = run_one(a.S, A, L, a.H, s, a.epochs, a.lr, a.gain, a.forward_only, a.fixed_n)
+                    r = run_one(a.S, A, L, a.H, s, a.epochs, a.lr, a.gain, a.forward_only, a.fixed_n,
+                                opt=a.opt, tol=a.tol)
                     r["secs"] = round(time.time() - t0, 1)
                     f.write(json.dumps(r) + "\n"); f.flush()
                     print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()}, flush=True)
