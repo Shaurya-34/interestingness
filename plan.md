@@ -1,22 +1,71 @@
 # Plan
 
+Sections Question to Controls and Limitations below are filled from drafts/plan.md (status as of Tue 2026-10-13); (extra) = my own addition, not from a source; (unverified) = still needs checking. Conflicts between this text and later results are flagged in log.md (2026-10-22), not edited here.
+
 ## Question
-TODO
+(from Oct 12-13 drafts)
+Is a novel idea one that makes the rest of its field easier to predict?
+Operationalisation: Schmidhuber 2008 defines interestingness as the first derivative of compressibility, i.e. progress in compression (Eq. 1, Eq. 5). Our version: how many bits does an idea save when predicting text of its field?
 
 ## Measure definition
-TODO
+(from Oct 12-13 drafts; the draft heading was "Measure definition (draft)")
+- **Model M**: fixed, with a training cutoff before the idea's date. (extra, unverified) Pythia or GPT-Neo (Pile, about 2020) could fit ICLR 2022/23 ideas. Check the cutoff before relying on it.
+- **Idea x**: the three-part `research_idea` (objective, problem_statement, solution_approach) as given in RINoBench.
+- **Evaluation set E**: title + abstract of same-field papers published AFTER the idea's date. Exclude the idea's own paper and anything above an embedding-similarity threshold to the idea. Recalibrate the threshold; Bao et al. used MPNet cosine 0.82, but that was calibrated for a different task.
+- **Score**: mean over E of [NLL_M(e) minus NLL_M(e | idea in context)], per token. Both numbers use the same data, as Schmidhuber stresses (Sec. A.5, p. 19).
+- **Secondary operationalisation**: KL between M's predictions before and after the idea (Schmidhuber Sec. 3.3, "Bayesian surprise").
+- **Why held-out**: if E contains or paraphrases the idea, the model scores well by copying it, which tells us nothing about the field (point raised by a reviewer on Slack, Oct 13).
 
 ## Data
-TODO
+(from Oct 12-13 drafts)
+- RINoBench (see rinobench-data.md): 1,381 ICLR 2022/23 ideas, 1-5 novelty labels, 1,104 train / 277 test.
+- E is NOT in RINoBench. Related works are per-paper citations, not a field corpus.
+- **E design (decided Oct 13, not built):** ICLR 2024 titles and abstracts from the OpenReview API (check rate limits and terms first). For each idea, take the 20 most similar 2024 abstracts by sentence-embedding similarity, dropping near-paraphrases above a threshold chosen from the similarity distribution. Random 2024 papers would mostly be unrelated to the idea and give noise around 0. Selecting by similarity brings topic popularity back in, which is why the topic-only control is required.
+- **Model rule:** model cutoff < idea date < E. Current model: EleutherAI/pythia-160m (revision 50f5173d), trained on the Pile (not deduplicated). The card gives no cutoff date; around 2020 is from memory (unverified). A 2024-25 model would not work with these labels: it has likely read the ICLR 2022/23 papers and their follow-ups, so every idea would look already known.
+- Later upgrade: a stronger model with a documented pre-2022 data cutoff (extra, unverified candidate: OLMo family). Newer ideas + newer model + newer E is a separate replication that needs new labels.
+- Idea date comes only from `venueid` (2022 or 2023). Evaluate per year.
+- Never put `novelty_reasoning` or `novelty_score` in the model's input.
 
 ## Baselines
-TODO
+(from Oct 12-13 drafts)
+All from Bao et al. SI A.12, scored against the same labels:
+- conditional perplexity of the idea given context
+- semantic distance (1 minus cosine, MPNet)
+- length-normalised cross-entropy
+- NLI-based score
+- 2-gram and 3-gram novelty
+Reference points from Bao et al. Fig. 4c (pairwise accuracy on their task, not ours): semantic distance 0.55, perplexity 0.55, entropy 0.54, NLI 0.51, 2-gram 0.49, 3-gram 0.34; their trained reward models 0.64 to 0.69; OpenReview human-reviewer agreement 0.61. (extra, my judgment) A realistic target for an unsupervised measure is 0.55 to 0.60.
+Trivial-feature baselines (leakage test, train only, done Oct 13). Combined 5-fold CV logistic regression on venue year, related-work count, idea length and related-work years, AUROC low (1-2) vs high (4-5), bootstrap 95% CI (1,000 resamples, seed 0):
+- All: 0.592 [0.551, 0.632]
+- 2022: 0.635 [0.567, 0.696]
+- 2023: 0.545 [0.494, 0.600] (includes chance)
+Best single feature: solution-approach length, 0.58 overall, 0.63 in 2022.
+**Bar for our measure: clearly above about 0.63 overall** (the top of the CI), and it must add something beyond length (report its correlation with idea length, and its AUROC with length controlled).
 
 ## Controls
-TODO
+(from Oct 12-13 drafts)
+- Random idea of matched length (and matched three-part structure) from another field.
+- Token-shuffled copy of the idea.
+- An old, well-known idea from the same field.
+- **Topic-only control (added Oct 13):** a prefix that only names the idea's topic (e.g. keywords from its problem statement), token-length matched to the real idea. Main score = real-idea gain minus topic-only gain. Reason: a broad, popular topic could make follow-up papers easier to predict whatever the idea (Slack critique, Oct 13); and in the pilot, real beat random on 20/20 ideas mostly through topic overlap.
+- Within-subtopic comparison and a citation-count baseline, for the same reason (planned).
+- Report the score as a z-score against the control distribution.
+- Garbage and shuffled ideas should score about 0. (extra) This is a sanity check.
+- Pilot finding: shuffled is a harsh control (strongly negative because it is off-distribution, not just unhelpful). Random same-length scientific text is the better priming control; it scored about 0.
+
+## Limitations
+(from Oct 12-13 drafts)
+- In-context conditioning measures conditional information, not learning. Say so.
+- "Predictive" here means predicting the text of other papers, not experimental outcomes. Text prediction can track shared vocabulary and topic. (A colleague's verifier project makes this distinction clear.)
+- RINoBench is ICLR 2022/23, ML only. Results do not transfer to other fields without checking.
+- Labels are reviewer opinions, binned to 5 ordinal classes. No continuous score is released.
+- Survivorship: RINoBench keeps only examples whose novelty arguments are grounded in the idea and the cited abstracts (extra, my inference from the quality filter).
+- Ideas are LLM rewrites (GPT-OSS-120B) built from reviewer summaries, so reviewer framing may leak into the idea text.
+- LM-based predictability may undervalue ideas that negate the field, since LLMs are weak at null and negating claims (Bao et al.). (extra)
+- Prior art not fully checked: Zhang & Evans 2025 (abstract only), Herrmann 2026 (not opened).
 
 ## Kill criterion
-TODO
+TODO. Not filled from the draft: drafts/plan.md has only "TODO. Decide with Jay. (extra, candidate) If the score does not separate real ideas from the matched-length controls, or does not beat the trivial-feature baselines on train, stop and rethink." The kill criteria actually in force are in the Experiment 2 and Experiment 3 subsections below.
 
 ## Frozen choices
 Frozen choices (fixed Tue Oct 13, before any scoring on the real E)
@@ -31,6 +80,13 @@ Do not change these after seeing scores. Any later change must be logged with it
 * Runs: 100-idea smoke test (25 per low/high × year cell), then 300 (75 per cell). Train only; test.json untouched.
 * Metric: AUROC, low (1-2) vs high (4-5), bootstrap 95% CI (1,000 resamples). Bar: above about 0.63 overall (top of the trivial-feature CI).
 * Required reports: both E's; with and without the bottom 10% of ideas by mean top-20 MiniLM similarity; E split into accepted vs rejected/withdrawn; correlation with idea length; mean top-20 similarity covariate AUROC; runtime.
+
+#### Experiment 1: the copied-token rule as implemented (documented Thu 2026-10-22 from `src/score_ideas.py` lines 119-121, 166-175, 239 and 247; this describes the code as it ran in Experiments 1 and 2, it is not a new or changed choice)
+* Level: word match, not token-id match. An abstract token is "copied" (flag 1) if the lowercase `[A-Za-z0-9]+` word containing its first non-space character also occurs in the idea's word set; flag 0 if that word does not occur; flag -1 if the token does not start inside such a word (punctuation, non-ASCII), and then it is in neither group.
+* Idea word set: `set(re.findall(r"[A-Za-z0-9]+", idea_text.lower()))`, where idea_text = objective + problem_statement + solution_approach. It is computed against the idea only (not the prefix, so the same flag is used for real and topic_only), as a bag of words with no position.
+* Case: both sides lowercased. Stopwords and digits: NOT removed, so "the", "of" and numbers count as copied if they occur in the idea. Stemming: none ("model" and "models" differ). Hyphens, apostrophes and non-ASCII letters split words.
+* Subwords: every BPE subword of a word inherits that whole word's flag. Only the first 256 abstract tokens are scored (ABSTRACT_BUDGET, line 40).
+* `report_scores.py` uses flag 0 as "non-copied" and flag 1 as "copied". Its per-abstract word-overlap analysis uses a different set (`content_words`, lines 64-66: stop words and pure digits removed). Experiment 3 names this rule T-old (see its tiers T0 to T2).
 
 ### Experiment 2 (frozen Tue Oct 13, before any scoring with the larger model)
 Same frozen design as above except the model and the primary score below. Any later change must be logged with its reason, and the frozen result reported alongside.
