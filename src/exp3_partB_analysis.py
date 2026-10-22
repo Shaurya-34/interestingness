@@ -288,6 +288,7 @@ def main():
     ap.add_argument("--dir", default=str(ROOT / "results" / "partB"))
     ap.add_argument("--full-dir", default=str(ROOT / "results" / "partB_full"))
     ap.add_argument("--selftest", default=None, help="folder; label-free checks only, partial results allowed")
+    ap.add_argument("--dryrun", action="store_true", help="code test on a partial run with random labels; writes nothing")
     a = ap.parse_args()
     ideas = json.loads(TRAIN.read_text(encoding="utf-8"))  # train split only
     subs = json.loads((ROOT / "data" / "iclr2024_submissions.json").read_text(encoding="utf-8"))
@@ -310,9 +311,15 @@ def main():
     man = json.loads((Path(a.dir) / "manifest.json").read_text(encoding="utf-8"))
     ids = man["idea_ids"]
     missing = [i for i in ids if not (Path(a.dir) / f"{i:04d}.jsonl.gz").exists()]
-    if missing:
-        sys.exit(f"REFUSING: {len(missing)} of {len(ids)} ideas are not done yet (no peeking before the run is complete)")
-    labels = {i: ideas[i]["novelty_score"] for i in ids}
+    if a.dryrun:  # code test on a partial run: RANDOM labels (coin flips), nothing real is looked at, nothing is written
+        rs = np.random.default_rng(123)
+        ids = [i for i in ids if i not in set(missing)]
+        labels = {i: int(rs.choice([1, 5])) for i in ids}
+        print(f"DRY RUN with random labels on {len(ids)} ideas", flush=True)
+    else:
+        if missing:
+            sys.exit(f"REFUSING: {len(missing)} of {len(ids)} ideas are not done yet (no peeking before the run is complete)")
+        labels = {i: ideas[i]["novelty_score"] for i in ids}
     y_all = np.array([labels[i] >= 4 for i in ids])
     len_all = np.array([len(__import__("score_ideas").AutoTokenizer.from_pretrained(
         __import__("score_ideas").MODELS["160m"], local_files_only=True)(idea_text(ideas[i]), add_special_tokens=False)["input_ids"])
@@ -387,6 +394,9 @@ def main():
         f"{below_bar}); mean (real - topic_only) gain {fm(gain)} (CI includes 0: {gain_incl0}) -> {verdict}")
     say(f"Intervals examined in this analysis (AUROC and bootstrap CIs, no multiplicity correction): {N_INTERVALS['n']}. "
         f"Full-length run: {full_note}.")
+    if a.dryrun:
+        print("dry run finished (random labels; not written)")
+        return
     (ROOT / "results" / "exp3_partB.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("wrote results/exp3_partB.txt")
 
