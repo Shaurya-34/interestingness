@@ -11,7 +11,6 @@ pair-weighted (idea,abstract) over 300 ideas, both E's: n=12000, median 236, cut
 == 2b. stored per-token outputs ==
 per-abstract fields stored in tok_nll: ['copied', 'real', 'topic_only']; conditions with per-token NLL: real, topic_only only (shuffled, random, random_short have abstract-mean NLL only); no token offsets, no text.
 Recovery: abstract text from data/iclr2024_submissions.json by index + re-tokenization with the same tokenizer; checked below that lengths and the stored old copied flags match exactly, token by token.
-T1 NOT COMPUTED: Porter stemmer unavailable (nltk not installed in this venv).
 alignment check over 5383484 stored tokens (both models): old-flag mismatches 0, abstracts with length mismatch 0
 
 In-context primary score = mean over the idea's E abstracts of mean (topic_only NLL - real NLL) over the tier's non-copied tokens (nats/token; positive = the idea helped more than the topic keywords). Stopwords and pure digits excluded from both groups in T0/T1; T-old keeps them (old rule, whole-word match, no stemming).
@@ -20,12 +19,16 @@ AUROC low vs high (auroc_ci, 1,000 resamples); gain = mean over the 300 ideas, b
 model E       tier   AUROC [95% CI]           mean gain [95% CI]                low     high    kept  ideas w/o score
 160m  minilm  T-old  0.515 [0.449, 0.585]     -0.0081 [-0.0108, -0.0052]    -0.0083  -0.0079   58.8%                0
 160m  minilm  T0     0.533 [0.466, 0.607]     -0.0044 [-0.0076, -0.0012]    -0.0054  -0.0034   46.9%                0
+160m  minilm  T1     0.530 [0.467, 0.602]     -0.0136 [-0.0170, -0.0106]    -0.0146  -0.0127   43.0%                0
 160m  tfidf   T-old  0.518 [0.456, 0.587]     -0.0171 [-0.0200, -0.0143]    -0.0177  -0.0166   57.3%                0
 160m  tfidf   T0     0.532 [0.469, 0.602]     -0.0157 [-0.0192, -0.0125]    -0.0173  -0.0142   45.5%                0
+160m  tfidf   T1     0.527 [0.465, 0.594]     -0.0253 [-0.0286, -0.0221]    -0.0264  -0.0241   42.0%                0
 1.4b  minilm  T-old  0.504 [0.443, 0.571]     -0.0205 [-0.0228, -0.0182]    -0.0208  -0.0202   58.8%                0
 1.4b  minilm  T0     0.502 [0.439, 0.571]     -0.0137 [-0.0165, -0.0112]    -0.0139  -0.0135   46.9%                0
+1.4b  minilm  T1     0.509 [0.441, 0.577]     -0.0260 [-0.0288, -0.0233]    -0.0263  -0.0257   43.0%                0
 1.4b  tfidf   T-old  0.501 [0.434, 0.568]     -0.0298 [-0.0323, -0.0275]    -0.0301  -0.0295   57.3%                0
 1.4b  tfidf   T0     0.493 [0.429, 0.559]     -0.0249 [-0.0277, -0.0221]    -0.0249  -0.0248   45.5%                0
+1.4b  tfidf   T1     0.481 [0.416, 0.545]     -0.0365 [-0.0396, -0.0337]    -0.0357  -0.0373   42.0%                0
 Reference (report_*_n300): T-old reproduces the stored non-copied primary, 160m 0.515 / 0.518, 1.4b 0.504 / 0.501 (MiniLM / TF-IDF).
 
 == 2b'. novelty x similarity 2x2 on the existing in-context scores (300 ideas, both model sizes) ==
@@ -36,17 +39,37 @@ Similarity = median split (within the 300) of mean top-20 MiniLM cosine of E_min
   interaction contrast -0.0060 [-0.0188, +0.0064]; novelty effect in low-sim half +0.0052 [-0.0035, +0.0138], in high-sim half -0.0008 [-0.0101, +0.0086]; similarity effect (avg over novelty) +0.0079 [+0.0019, +0.0144]
   OLS beta (se, p): const -0.0110 (0.0032, p=0.00); nov +0.0052 (0.0045, p=0.24); sim +0.0109 (0.0045, p=0.02); nov:sim -0.0060 (0.0063, p=0.34)
 
+160m E=minilm outcome=T1: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
+  cell means  LN-LS -0.0191  LN-HS -0.0104  HN-LS -0.0136  HN-HS -0.0117
+  interaction contrast -0.0068 [-0.0186, +0.0054]; novelty effect in low-sim half +0.0055 [-0.0029, +0.0141], in high-sim half -0.0013 [-0.0106, +0.0079]; similarity effect (avg over novelty) +0.0053 [-0.0006, +0.0118]
+  OLS beta (se, p): const -0.0191 (0.0032, p=0.00); nov +0.0055 (0.0044, p=0.21); sim +0.0087 (0.0044, p=0.05); nov:sim -0.0068 (0.0062, p=0.28)
+
 160m E=tfidf outcome=T0: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
   cell means  LN-LS -0.0240  LN-HS -0.0108  HN-LS -0.0184  HN-HS -0.0098
   interaction contrast -0.0046 [-0.0176, +0.0070]; novelty effect in low-sim half +0.0057 [-0.0024, +0.0137], in high-sim half +0.0010 [-0.0087, +0.0107]; similarity effect (avg over novelty) +0.0109 [+0.0054, +0.0169]
   OLS beta (se, p): const -0.0240 (0.0032, p=0.00); nov +0.0057 (0.0045, p=0.21); sim +0.0132 (0.0045, p=0.00); nov:sim -0.0046 (0.0063, p=0.46)
+
+160m E=tfidf outcome=T1: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
+  cell means  LN-LS -0.0327  LN-HS -0.0204  HN-LS -0.0266  HN-HS -0.0215
+  interaction contrast -0.0073 [-0.0195, +0.0045]; novelty effect in low-sim half +0.0061 [-0.0017, +0.0141], in high-sim half -0.0011 [-0.0108, +0.0086]; similarity effect (avg over novelty) +0.0087 [+0.0031, +0.0146]
+  OLS beta (se, p): const -0.0327 (0.0032, p=0.00); nov +0.0061 (0.0044, p=0.17); sim +0.0123 (0.0044, p=0.01); nov:sim -0.0073 (0.0063, p=0.25)
 
 1.4b E=minilm outcome=T0: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
   cell means  LN-LS -0.0133  LN-HS -0.0145  HN-LS -0.0118  HN-HS -0.0153
   interaction contrast -0.0023 [-0.0128, +0.0085]; novelty effect in low-sim half +0.0015 [-0.0059, +0.0095], in high-sim half -0.0008 [-0.0085, +0.0067]; similarity effect (avg over novelty) -0.0024 [-0.0078, +0.0029]
   OLS beta (se, p): const -0.0133 (0.0029, p=0.00); nov +0.0015 (0.0040, p=0.70); sim -0.0012 (0.0040, p=0.76); nov:sim -0.0023 (0.0057, p=0.68)
 
+1.4b E=minilm outcome=T1: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
+  cell means  LN-LS -0.0246  LN-HS -0.0278  HN-LS -0.0228  HN-HS -0.0288
+  interaction contrast -0.0027 [-0.0136, +0.0088]; novelty effect in low-sim half +0.0018 [-0.0062, +0.0106], in high-sim half -0.0009 [-0.0086, +0.0067]; similarity effect (avg over novelty) -0.0046 [-0.0098, +0.0007]
+  OLS beta (se, p): const -0.0246 (0.0029, p=0.00); nov +0.0018 (0.0041, p=0.66); sim -0.0032 (0.0041, p=0.43); nov:sim -0.0027 (0.0058, p=0.64)
+
 1.4b E=tfidf outcome=T0: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
   cell means  LN-LS -0.0241  LN-HS -0.0256  HN-LS -0.0256  HN-HS -0.0241
   interaction contrast +0.0029 [-0.0079, +0.0140]; novelty effect in low-sim half -0.0015 [-0.0092, +0.0066], in high-sim half +0.0015 [-0.0058, +0.0088]; similarity effect (avg over novelty) +0.0000 [-0.0052, +0.0054]
   OLS beta (se, p): const -0.0241 (0.0028, p=0.00); nov -0.0015 (0.0039, p=0.71); sim -0.0015 (0.0039, p=0.71); nov:sim +0.0029 (0.0055, p=0.59)
+
+1.4b E=tfidf outcome=T1: cell n (LN-LS, LN-HS, HN-LS, HN-HS) = 73/77/77/73
+  cell means  LN-LS -0.0330  LN-HS -0.0383  HN-LS -0.0362  HN-HS -0.0385
+  interaction contrast +0.0029 [-0.0086, +0.0143]; novelty effect in low-sim half -0.0032 [-0.0114, +0.0056], in high-sim half -0.0002 [-0.0077, +0.0076]; similarity effect (avg over novelty) -0.0038 [-0.0095, +0.0019]
+  OLS beta (se, p): const -0.0330 (0.0030, p=0.00); nov -0.0032 (0.0041, p=0.44); sim -0.0053 (0.0041, p=0.20); nov:sim +0.0029 (0.0059, p=0.62)
