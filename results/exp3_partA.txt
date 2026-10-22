@@ -1,0 +1,41 @@
+
+===== all 1,104 train ideas: 1104 ideas, low/high only n=755 (low 299, high 456) =====
+AUROC low vs high (high = positive class; > 0.5 means a larger value goes with high novelty; sign as is)
+  A1 idea perplexity         0.517 [0.475, 0.557]   Spearman with length -0.260 (p=4.28e-13)
+  A1 idea perplexity | length partialled 0.545 [0.502, 0.586]   (linear residual on token length)
+  A2 semantic distance       0.539 [0.501, 0.581]   Spearman with length -0.125 (p=0.000592)
+  A2 semantic distance | length partialled 0.548 [0.510, 0.590]   (linear residual on token length)
+  A3 idea length (tokens)    0.582 [0.541, 0.624]
+  A2, no year filter         0.538 [0.500, 0.580]   (sensitivity: all 19033 related works; year filter drops 89)
+A4 inverted-U check
+  A1 idea perplexity: P(high) by tercile (low x -> high x): 0.579 (146/252), 0.610 (153/251), 0.623 (157/252)
+    5-fold CV logistic AUROC  [x] 0.480 [0.437, 0.522]   [x, x^2] 0.527 [0.486, 0.569]   difference +0.047 [-0.014, +0.114]
+  A2 semantic distance: P(high) by tercile (low x -> high x): 0.563 (142/252), 0.602 (151/251), 0.647 (163/252)
+    5-fold CV logistic AUROC  [x] 0.537 [0.499, 0.579]   [x, x^2] 0.525 [0.486, 0.568]   difference -0.012 [-0.028, +0.002]
+
+===== the 100-idea subset: 100 ideas, low/high only n=100 (low 50, high 50) =====
+AUROC low vs high (high = positive class; > 0.5 means a larger value goes with high novelty; sign as is)
+  A1 idea perplexity         0.544 [0.431, 0.654]   Spearman with length -0.249 (p=0.0125)
+  A1 idea perplexity | length partialled 0.608 [0.490, 0.718]   (linear residual on token length)
+  A2 semantic distance       0.546 [0.436, 0.658]   Spearman with length -0.105 (p=0.298)
+  A2 semantic distance | length partialled 0.564 [0.455, 0.675]   (linear residual on token length)
+  A3 idea length (tokens)    0.667 [0.551, 0.771]
+  A2, no year filter         0.541 [0.430, 0.654]   (sensitivity: all 2435 related works; year filter drops 9)
+A4 inverted-U check
+  A1 idea perplexity: P(high) by tercile (low x -> high x): 0.424 (14/33), 0.529 (18/34), 0.545 (18/33)
+    5-fold CV logistic AUROC  [x] 0.476 [0.361, 0.588]   [x, x^2] 0.549 [0.436, 0.664]   difference +0.072 [-0.037, +0.198]
+  A2 semantic distance: P(high) by tercile (low x -> high x): 0.485 (16/33), 0.455 (15/33), 0.559 (19/34)
+    5-fold CV logistic AUROC  [x] 0.526 [0.411, 0.638]   [x, x^2] 0.504 [0.387, 0.615]   difference -0.022 [-0.091, +0.054]
+
+===== one-table summary: AUROC low vs high [95% CI] =====
+measure                                  all 1,104 train ideas (n=755)         the 100-idea subset (n=100)
+A1 idea perplexity                                0.517 [0.475, 0.557]                0.544 [0.431, 0.654]
+A2 semantic distance                              0.539 [0.501, 0.581]                0.546 [0.436, 0.658]
+A3 idea length (tokens)                           0.582 [0.541, 0.624]                0.667 [0.551, 0.771]
+A1 idea perplexity | length partialled                0.545 [0.502, 0.586]                0.608 [0.490, 0.718]
+A2 semantic distance | length partialled                0.548 [0.510, 0.590]                0.564 [0.455, 0.675]
+A1 idea perplexity CV [x]                         0.480 [0.437, 0.522]                0.476 [0.361, 0.588]
+A1 idea perplexity CV [x,x^2]                     0.527 [0.486, 0.569]                0.549 [0.436, 0.664]
+A2 semantic distance CV [x]                       0.537 [0.499, 0.579]                0.526 [0.411, 0.638]
+A2 semantic distance CV [x,x^2]                   0.525 [0.486, 0.568]                0.504 [0.387, 0.615]
+Reference points: mean top-20 MiniLM similarity to E 0.486 [0.419, 0.554] (300 ideas) / 0.511 [0.396, 0.621] (100 ideas); idea length in the 100-idea report 0.667 [0.554, 0.768]; bar 0.63.
