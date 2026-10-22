@@ -1,7 +1,7 @@
 """Experiment 3, Part B: learning-based compression progress (see plan.md "Experiment 3" and the Part B amendment in log.md).
 
 For each idea and each condition (real idea, topic_only, random_short): reload the ORIGINAL pythia-160m weights, fresh AdamW
-(lr 5e-5, weight decay 0, default betas), train on BOS + text with one full-batch step per update, and after k = 1, 2, 4, 8
+(lr 1e-5 after the sanity check, weight decay 0, default betas), train on BOS + text with one full-batch step per update, and after k = 1, 2, 4, 8
 cumulative steps score the idea's E abstracts with the prefix BOS + "\\n\\n" (NO idea in the prefix, no KV-cache reuse).
 V_before = the same scorer under the original weights. Per-token NLLs and token offsets are stored so that T-old / T0 / T1 / T2
 tiers and position buckets can be computed afterwards by a separate script (no label is read or printed here).
@@ -42,10 +42,13 @@ STOP_FILE = ROOT / "STOP"
 E_FILE = ROOT / "results" / "exp3_E_sets.json"
 K_LIST = [1, 2, 4, 8]
 CONDS = ["real", "topic_only", "random_short"]
-LR = 5e-5
+LR = 1e-5  # was 5e-5; changed after the sanity check failed (log.md 2026-10-22)
 CHUNK = 8
 DEV = "cuda"
-torch.use_deterministic_algorithms(True, warn_only=True)
+torch.use_deterministic_algorithms(True)
+torch.backends.cuda.enable_flash_sdp(False)  # math SDPA backend only: the memory-efficient and flash backward passes are
+torch.backends.cuda.enable_mem_efficient_sdp(False)  # non-deterministic (forward and backward use the same switches)
+torch.backends.cuda.enable_math_sdp(True)
 
 
 def b64(a):
@@ -342,51 +345,79 @@ def run(args):
 
 
 # ---------------------------------------------------------------- sanity (training-side checks only)
-def sanity(args):
-    c = Ctx()
-    E = load_E(c.ideas, c.subs)
+def sanity_picks():
     stored = {}
     for l in (ROOT / "results" / "scored_ideas.jsonl").read_text(encoding="utf-8").splitlines():
         rec = json.loads(l)
         stored[rec["idx"]] = rec
-    pick = random.Random(SEED).sample(sorted(stored), 5)  # fixed seed, from the 300 ideas that have stored no-idea NLLs
-    print(f"sanity ideas (fixed seed, not chosen by label): {pick}; lr {args.lr}", flush=True)
-    worst_v0 = worst_pref = 0.0
-    drops4, rs_change, mono = [], [], []
+    return random.Random(SEED).sample(sorted(stored), 5), stored  # fixed seed, from the 300 ideas with stored no-idea NLLs
+
+
+def _train(c, i, cond, ids, lr, steps):
+    """Reload the original weights, fresh AdamW, `steps` full-batch steps (same seed rule as run_idea)."""
+    c.reload()
+    torch.manual_seed(derive_seed(i, cond))
+    opt = torch.optim.AdamW(c.model.parameters(), lr=lr, weight_decay=0.0)
+    for _ in range(steps):
+        train_step(c.model, opt, ids)
+
+
+def sanity(args):
+    """Per learning rate, ONLY the two frozen checks: (1) training-text NLL of the real idea falls >= 10% by k = 4;
+    (2) random_short E-NLL change at k = 8 is <= +0.5 nats/token. Only the real idea's training NLL and the random_short
+    condition are computed; the real/topic_only E scores (the outcome) are never scored here."""
+    c = Ctx()
+    E = load_E(c.ideas, c.subs)
+    pick, _ = sanity_picks()
+    print(f"sanity ideas (fixed seed, not chosen by label): {pick}", flush=True)
+    passing = []
+    for lr in args.lrs:
+        drops, changes = [], []
+        for i in pick:
+            ei = E[str(i)]
+            union = sorted(set(ei["E_minilm"]) | set(ei["E_tfidf"]))
+            aids = [c.abstract(a, ABSTRACT_BUDGET)[0] for a in union]
+            texts, _ = c.build_texts(i)
+            c.reload()
+            v0 = score_abstracts(c.model, c.bos + c.sep, aids)
+            ids = c.bos + texts["real"]
+            c.reload()
+            n0 = text_nll(c.model, ids)
+            _train(c, i, "real", ids, lr, 4)
+            drops.append(1 - text_nll(c.model, ids) / n0)
+            _train(c, i, "random_short", c.bos + texts["random_short"], lr, 8)
+            v8 = score_abstracts(c.model, c.bos + c.sep, aids)
+            w = np.array([len(x) for x in v0])
+            changes.append(float(np.average([float((b - a).mean()) for a, b in zip(v0, v8)], weights=w)))
+        ok1, ok2 = all(d >= 0.10 for d in drops), all(x <= 0.5 for x in changes)
+        print(f"lr {lr:g}: (1) real-idea training NLL drop by k=4: {[round(100 * d, 1) for d in drops]}% -> {'PASS' if ok1 else 'FAIL'}"
+              f" | (2) random_short E-NLL change at k=8: {[round(x, 3) for x in changes]} nats/token -> {'PASS' if ok2 else 'FAIL'}", flush=True)
+        if ok1 and ok2:
+            passing.append(lr)
+    print(f"largest lr passing both checks on all 5 ideas: {max(passing) if passing else 'NONE'}")
+
+
+def impl_check(args):
+    """Scorer/prefix checks that do not depend on lr: V_before vs the stored no-idea NLLs, random_short prefix rebuilt."""
+    c = Ctx()
+    E = load_E(c.ideas, c.subs)
+    pick, stored = sanity_picks()
+    w0 = wp = 0.0
     for i in pick:
-        res = run_idea(c, i, E, K_LIST, ABSTRACT_BUDGET, "both", args.lr)
-        # V_before vs the stored no-idea NLLs (abstract means)
-        for n, a in enumerate(res["union"]):
-            worst_v0 = max(worst_v0, abs(float(res["base"][n].mean()) - stored[i]["nll"][str(a)]["base"]))
-        # random_short prefix rebuilt with the Experiment 1 code: in-context NLL must equal the stored one
+        ei = E[str(i)]
+        union = sorted(set(ei["E_minilm"]) | set(ei["E_tfidf"]))
+        aids = [c.abstract(a, ABSTRACT_BUDGET)[0] for a in union]
         texts, _ = c.build_texts(i)
-        assert len(texts["random_short"]) == stored[i]["tok_len"]["random_short"], "random_short length differs from Exp. 1"
+        assert len(texts["random_short"]) == stored[i]["tok_len"]["random_short"]
         assert len(texts["real"]) == stored[i]["tok_len"]["real"] and len(texts["topic_only"]) == stored[i]["tok_len"]["topic_only"]
         c.reload()
-        aids = [c.abstract(a, ABSTRACT_BUDGET)[0] for a in res["union"]]
-        ctx_nll = score_abstracts(c.model, c.bos + texts["random_short"] + c.sep, aids)
-        for n, a in enumerate(res["union"]):
-            worst_pref = max(worst_pref, abs(float(ctx_nll[n].mean()) - stored[i]["nll"][str(a)]["random_short"]))
-        tn = res["train_nll"]
-        print(f"idea {i}: training-text NLL (nats/token) at k=0,1,2,4,8", flush=True)
-        for cond in CONDS:
-            v = [tn[cond][k] for k in [0] + K_LIST]
-            print(f"   {cond:13}" + " ".join(f"{x:7.3f}" for x in v) + f"   drop at k=4: {100 * (1 - v[3] / v[0]):5.1f}%"
-                  f"  at k=8: {100 * (1 - v[4] / v[0]):5.1f}%", flush=True)
-        drops4.append(1 - tn["real"][4] / tn["real"][0])
-        mono.append(all(tn[cond][K_LIST[j + 1]] < tn[cond][K_LIST[j]] for cond in CONDS for j in range(3)))
-        d8 = [float((res["cond"]["random_short"][8][n] - res["base"][n]).mean()) for n in range(len(res["union"]))]
-        w = np.array([len(res["base"][n]) for n in range(len(res["union"]))])
-        rs_change.append(float(np.average(d8, weights=w)))
-        print(f"   random_short: mean E-NLL change at k=8 (after - before, +worse): {rs_change[-1]:+.4f} nats/token", flush=True)
-    print(f"\nV_before vs stored no-idea NLL: max |diff| per-abstract mean {worst_v0:.2e} (limit 2e-3)")
-    print(f"random_short prefix rebuilt vs stored in-context NLL: max |diff| {worst_pref:.2e} (limit 2e-3)")
-    ok_drop = all(d >= 0.10 for d in drops4)
-    ok_rs = all(x <= 0.5 for x in rs_change)
-    print(f"CHECK real-idea training NLL falls >= 10% by k=4 in all 5 ideas: {ok_drop} (values {[round(100 * d, 1) for d in drops4]}%)")
-    print(f"CHECK training NLL falls monotonically in k for every condition: {mono}")
-    print(f"CHECK random_short E-NLL change at k=8 <= +0.5 in all 5 ideas: {ok_rs} (values {[round(x, 4) for x in rs_change]})")
-    print(f"CHECK V_before and prefix rebuild within 2e-3: {worst_v0 < 2e-3 and worst_pref < 2e-3}")
+        v0 = score_abstracts(c.model, c.bos + c.sep, aids)
+        cx = score_abstracts(c.model, c.bos + texts["random_short"] + c.sep, aids)
+        for n, a in enumerate(union):
+            w0 = max(w0, abs(float(v0[n].mean()) - stored[i]["nll"][str(a)]["base"]))
+            wp = max(wp, abs(float(cx[n].mean()) - stored[i]["nll"][str(a)]["random_short"]))
+    print(f"V_before vs stored no-idea NLL: max |diff| {w0:.2e}; random_short prefix rebuilt vs stored in-context NLL: "
+          f"max |diff| {wp:.2e}; limit 2e-3 -> {'PASS' if max(w0, wp) < 2e-3 else 'FAIL'}")
 
 
 if __name__ == "__main__":
@@ -396,6 +427,13 @@ if __name__ == "__main__":
     ap.add_argument("--only-ids", default=None, help="comma-separated idea ids (tests only)")
     ap.add_argument("--lr", type=float, default=LR)
     ap.add_argument("--force-new-run", action="store_true")
-    ap.add_argument("--sanity", action="store_true")
+    ap.add_argument("--sanity", action="store_true", help="the two frozen sanity checks, per lr in --lrs")
+    ap.add_argument("--lrs", type=float, nargs="+", default=[1e-5, 5e-6, 2e-6, 1e-6])
+    ap.add_argument("--impl-check", action="store_true")
     a = ap.parse_args()
-    sanity(a) if a.sanity else run(a)
+    if a.sanity:
+        sanity(a)
+    elif a.impl_check:
+        impl_check(a)
+    else:
+        run(a)
