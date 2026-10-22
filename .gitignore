@@ -21,6 +21,7 @@ results/*
 !results/parity_160m_gpu_final.txt
 !results/exp3_readonly_stats.txt
 !results/exp3_partA.txt
+!results/exp3_partB.txt
 !results/test10_1.4b_batch8.meta.json
 !results/scored_ideas_pythia1.4b.meta.json
 # horizon toy: in-progress part files, merge temp files and run checkpoints are not results

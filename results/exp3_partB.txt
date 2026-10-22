@@ -1,0 +1,153 @@
+Experiment 3 Part B analysis. Manifest: lr 1e-05, k [1, 2, 4, 8], budget 256, git ebcf63cc, 755 ideas. Decision rule is applied to the full set at T2@0.70, k=4, MiniLM E.
+
+################ FULL SET (all low/high train ideas): 755 ideas (low 299, high 456) ################
+Primary score = real - topic_only (V_topic_k - V_real_k), nats/token; AUROC low vs high, high positive, sign as is.
+
+-- AUROC [95% CI] by tier x k, E = MiniLM top-20 (primary) --
+tier                          k=1                     k=2                     k=4                     k=8
+T-old        0.498 [0.458, 0.539]    0.492 [0.449, 0.533]    0.491 [0.450, 0.531]    0.499 [0.457, 0.543]
+T0           0.490 [0.450, 0.532]    0.483 [0.442, 0.524]    0.482 [0.440, 0.522]    0.495 [0.452, 0.538]
+T1           0.490 [0.451, 0.532]    0.485 [0.444, 0.526]    0.480 [0.438, 0.517]    0.494 [0.451, 0.537]
+T2@0.60      0.486 [0.444, 0.525]    0.479 [0.436, 0.519]    0.474 [0.432, 0.513]    0.489 [0.446, 0.532]
+T2@0.70      0.491 [0.451, 0.533]    0.485 [0.442, 0.524]    0.479 [0.437, 0.516]    0.492 [0.450, 0.536]  <-- primary at k=4
+T2@0.80      0.491 [0.451, 0.533]    0.485 [0.444, 0.525]    0.481 [0.439, 0.518]    0.494 [0.451, 0.537]
+
+-- AUROC [95% CI] by tier x k, E = TF-IDF top-20 (robustness) --
+tier                          k=1                     k=2                     k=4                     k=8
+T-old        0.499 [0.458, 0.541]    0.493 [0.450, 0.536]    0.492 [0.446, 0.533]    0.491 [0.448, 0.533]
+T0           0.494 [0.452, 0.538]    0.489 [0.446, 0.530]    0.485 [0.440, 0.523]    0.494 [0.449, 0.535]
+T1           0.491 [0.447, 0.533]    0.486 [0.443, 0.528]    0.478 [0.432, 0.517]    0.490 [0.447, 0.531]
+T2@0.60      0.491 [0.447, 0.534]    0.485 [0.442, 0.528]    0.478 [0.433, 0.516]    0.486 [0.444, 0.527]
+T2@0.70      0.491 [0.447, 0.534]    0.484 [0.440, 0.525]    0.476 [0.429, 0.514]    0.488 [0.445, 0.528]  <-- primary at k=4
+T2@0.80      0.491 [0.448, 0.533]    0.486 [0.442, 0.527]    0.478 [0.431, 0.516]    0.489 [0.447, 0.530]
+
+-- k = 4: mean primary gain [95% CI], mean real / topic_only gain, share of E-abstract tokens kept (MiniLM E | TF-IDF E) --
+T-old      |  -0.0541 [-0.0568, -0.0511]  real -0.1548 topic -0.1007  kept  58.8%  |  -0.0591 [-0.0618, -0.0561]  real -0.1610 topic -0.1019  kept  57.3%
+T0         |  -0.0282 [-0.0313, -0.0248]  real -0.1355 topic -0.1073  kept  47.0%  |  -0.0336 [-0.0367, -0.0304]  real -0.1430 topic -0.1094  kept  45.5%
+T1         |  -0.0322 [-0.0356, -0.0287]  real -0.1549 topic -0.1226  kept  43.1%  |  -0.0367 [-0.0401, -0.0334]  real -0.1610 topic -0.1243  kept  42.0%
+T2@0.60    |  -0.0315 [-0.0349, -0.0280]  real -0.1592 topic -0.1277  kept  38.9%  |  -0.0362 [-0.0395, -0.0330]  real -0.1650 topic -0.1288  kept  38.5%
+T2@0.70    |  -0.0320 [-0.0354, -0.0285]  real -0.1563 topic -0.1243  kept  42.3%  |  -0.0366 [-0.0399, -0.0333]  real -0.1624 topic -0.1258  kept  41.3%
+T2@0.80    |  -0.0323 [-0.0356, -0.0288]  real -0.1550 topic -0.1228  kept  43.0%  |  -0.0367 [-0.0400, -0.0334]  real -0.1612 topic -0.1245  kept  41.9%
+
+-- gain by token position, k = 4, MiniLM E: mean primary gain [CI] / AUROC [CI] --
+  T-old    positions 1-32     -0.0391 [-0.0441, -0.0340]   AUROC 0.494 [0.451, 0.535]   (ideas with tokens: 755)
+  T-old    positions 33-128   -0.0558 [-0.0589, -0.0523]   AUROC 0.490 [0.449, 0.532]   (ideas with tokens: 755)
+  T-old    positions 129-256  -0.0573 [-0.0604, -0.0539]   AUROC 0.487 [0.443, 0.528]   (ideas with tokens: 755)
+  T0       positions 1-32     -0.0155 [-0.0209, -0.0101]   AUROC 0.492 [0.449, 0.535]   (ideas with tokens: 755)
+  T0       positions 33-128   -0.0293 [-0.0330, -0.0253]   AUROC 0.479 [0.439, 0.519]   (ideas with tokens: 755)
+  T0       positions 129-256  -0.0319 [-0.0354, -0.0282]   AUROC 0.483 [0.440, 0.523]   (ideas with tokens: 755)
+  T1       positions 1-32     -0.0214 [-0.0269, -0.0159]   AUROC 0.491 [0.449, 0.535]   (ideas with tokens: 755)
+  T1       positions 33-128   -0.0344 [-0.0381, -0.0304]   AUROC 0.475 [0.434, 0.515]   (ideas with tokens: 755)
+  T1       positions 129-256  -0.0344 [-0.0380, -0.0305]   AUROC 0.482 [0.440, 0.522]   (ideas with tokens: 755)
+  T2@0.70  positions 1-32     -0.0218 [-0.0274, -0.0161]   AUROC 0.498 [0.455, 0.540]   (ideas with tokens: 755)
+  T2@0.70  positions 33-128   -0.0337 [-0.0376, -0.0296]   AUROC 0.474 [0.433, 0.513]   (ideas with tokens: 755)
+  T2@0.70  positions 129-256  -0.0341 [-0.0378, -0.0303]   AUROC 0.479 [0.438, 0.519]   (ideas with tokens: 755)
+
+-- random_short (matched-length unrelated text), MiniLM E: mean gain V_before - V_after [CI]; AUROC of (real - random_short) --
+  T0       k=1: random_short gain +0.0082 [+0.0072, +0.0091]; real - random_short AUROC 0.502 [0.460, 0.544]; random_short alone AUROC 0.496 [0.456, 0.537]
+  T0       k=2: random_short gain -0.0071 [-0.0087, -0.0055]; real - random_short AUROC 0.503 [0.464, 0.548]; random_short alone AUROC 0.485 [0.445, 0.524]
+  T0       k=4: random_short gain -0.0847 [-0.0878, -0.0817]; real - random_short AUROC 0.504 [0.464, 0.548]; random_short alone AUROC 0.484 [0.444, 0.523]
+  T0       k=8: random_short gain -0.3990 [-0.4068, -0.3921]; real - random_short AUROC 0.508 [0.465, 0.551]; random_short alone AUROC 0.489 [0.447, 0.530]
+  T2@0.70  k=1: random_short gain +0.0059 [+0.0049, +0.0068]; real - random_short AUROC 0.502 [0.461, 0.548]; random_short alone AUROC 0.495 [0.456, 0.537]
+  T2@0.70  k=2: random_short gain -0.0108 [-0.0125, -0.0091]; real - random_short AUROC 0.505 [0.465, 0.549]; random_short alone AUROC 0.484 [0.444, 0.523]
+  T2@0.70  k=4: random_short gain -0.0897 [-0.0928, -0.0864]; real - random_short AUROC 0.506 [0.466, 0.551]; random_short alone AUROC 0.483 [0.443, 0.523]
+  T2@0.70  k=8: random_short gain -0.4040 [-0.4120, -0.3968]; real - random_short AUROC 0.507 [0.464, 0.548]; random_short alone AUROC 0.489 [0.449, 0.529]
+
+-- length: Spearman(primary T2@0.70 k=4 MiniLM, idea tokens) -0.036 (p=0.328); AUROC with length partialled (linear residual) 0.480 [0.438, 0.517]; idea length alone 0.582 [0.543, 0.627] --
+
+-- 2x2 novelty (reviewer score, a stand-in for interestingness) x similarity (median split of mean top-20 MiniLM cosine); descriptive --
+  outcome = primary at T0, k=4, MiniLM E: cell n (LN-LS/LN-HS/HN-LS/HN-HS) [143, 156, 235, 221]; means -0.0236/-0.0283/-0.0316/-0.0274
+    interaction +0.0089 [-0.0035, +0.0215]; novelty effect in low-sim half -0.0080 [-0.0169, +0.0007], high-sim half +0.0009 [-0.0079, +0.0102]; similarity effect -0.0003 [-0.0069, +0.0064]
+    OLS beta (se, p): const -0.0236 (0.0038, p=0.00); nov -0.0080 (0.0048, p=0.10); sim -0.0047 (0.0052, p=0.37); nov:sim +0.0089 (0.0067, p=0.19)
+  outcome = primary at T2@0.70, k=4, MiniLM E: cell n (LN-LS/LN-HS/HN-LS/HN-HS) [143, 156, 235, 221]; means -0.0274/-0.0320/-0.0354/-0.0316
+    interaction +0.0085 [-0.0045, +0.0218]; novelty effect in low-sim half -0.0080 [-0.0174, +0.0009], high-sim half +0.0004 [-0.0086, +0.0101]; similarity effect -0.0004 [-0.0075, +0.0062]
+    OLS beta (se, p): const -0.0274 (0.0039, p=0.00); nov -0.0080 (0.0050, p=0.11); sim -0.0046 (0.0054, p=0.39); nov:sim +0.0085 (0.0070, p=0.23)
+
+################ 300-IDEA SUBSET of Experiments 1/2: 300 ideas (low 150, high 150) ################
+Primary score = real - topic_only (V_topic_k - V_real_k), nats/token; AUROC low vs high, high positive, sign as is.
+
+-- AUROC [95% CI] by tier x k, E = MiniLM top-20 (primary) --
+tier                          k=1                     k=2                     k=4                     k=8
+T-old        0.480 [0.413, 0.545]    0.475 [0.406, 0.539]    0.481 [0.415, 0.548]    0.500 [0.433, 0.570]
+T0           0.480 [0.415, 0.546]    0.476 [0.410, 0.543]    0.481 [0.414, 0.551]    0.507 [0.444, 0.578]
+T1           0.484 [0.415, 0.548]    0.475 [0.407, 0.540]    0.477 [0.410, 0.544]    0.507 [0.445, 0.575]
+T2@0.60      0.485 [0.417, 0.548]    0.477 [0.408, 0.541]    0.477 [0.412, 0.541]    0.507 [0.444, 0.575]
+T2@0.70      0.484 [0.417, 0.548]    0.475 [0.406, 0.539]    0.474 [0.407, 0.540]    0.504 [0.441, 0.572]  <-- primary at k=4
+T2@0.80      0.485 [0.415, 0.549]    0.476 [0.408, 0.540]    0.478 [0.411, 0.544]    0.508 [0.446, 0.575]
+
+-- AUROC [95% CI] by tier x k, E = TF-IDF top-20 (robustness) --
+tier                          k=1                     k=2                     k=4                     k=8
+T-old        0.501 [0.435, 0.564]    0.496 [0.429, 0.557]    0.498 [0.432, 0.563]    0.504 [0.436, 0.571]
+T0           0.503 [0.435, 0.566]    0.503 [0.433, 0.563]    0.503 [0.437, 0.568]    0.517 [0.452, 0.586]
+T1           0.503 [0.434, 0.567]    0.497 [0.430, 0.560]    0.487 [0.423, 0.555]    0.511 [0.447, 0.578]
+T2@0.60      0.507 [0.439, 0.571]    0.503 [0.436, 0.562]    0.491 [0.428, 0.557]    0.510 [0.447, 0.579]
+T2@0.70      0.503 [0.434, 0.568]    0.495 [0.428, 0.554]    0.485 [0.419, 0.550]    0.509 [0.446, 0.575]  <-- primary at k=4
+T2@0.80      0.503 [0.435, 0.566]    0.496 [0.429, 0.555]    0.487 [0.424, 0.554]    0.510 [0.446, 0.578]
+
+-- k = 4: mean primary gain [95% CI], mean real / topic_only gain, share of E-abstract tokens kept (MiniLM E | TF-IDF E) --
+T-old      |  -0.0525 [-0.0571, -0.0480]  real -0.1532 topic -0.1006  kept  58.8%  |  -0.0587 [-0.0631, -0.0542]  real -0.1607 topic -0.1021  kept  57.3%
+T0         |  -0.0263 [-0.0315, -0.0212]  real -0.1340 topic -0.1077  kept  46.9%  |  -0.0333 [-0.0385, -0.0282]  real -0.1433 topic -0.1100  kept  45.5%
+T1         |  -0.0304 [-0.0358, -0.0253]  real -0.1529 topic -0.1225  kept  43.0%  |  -0.0364 [-0.0415, -0.0308]  real -0.1612 topic -0.1248  kept  42.0%
+T2@0.60    |  -0.0304 [-0.0359, -0.0253]  real -0.1577 topic -0.1273  kept  38.8%  |  -0.0363 [-0.0415, -0.0309]  real -0.1651 topic -0.1288  kept  38.5%
+T2@0.70    |  -0.0300 [-0.0356, -0.0250]  real -0.1544 topic -0.1244  kept  42.2%  |  -0.0361 [-0.0413, -0.0309]  real -0.1625 topic -0.1264  kept  41.3%
+T2@0.80    |  -0.0304 [-0.0358, -0.0253]  real -0.1531 topic -0.1228  kept  43.0%  |  -0.0363 [-0.0415, -0.0309]  real -0.1614 topic -0.1251  kept  41.9%
+
+-- gain by token position, k = 4, MiniLM E: mean primary gain [CI] / AUROC [CI] --
+  T-old    positions 1-32     -0.0382 [-0.0462, -0.0298]   AUROC 0.468 [0.405, 0.532]   (ideas with tokens: 300)
+  T-old    positions 33-128   -0.0555 [-0.0604, -0.0506]   AUROC 0.464 [0.401, 0.531]   (ideas with tokens: 300)
+  T-old    positions 129-256  -0.0545 [-0.0600, -0.0493]   AUROC 0.488 [0.417, 0.557]   (ideas with tokens: 300)
+  T0       positions 1-32     -0.0131 [-0.0217, -0.0044]   AUROC 0.470 [0.403, 0.533]   (ideas with tokens: 300)
+  T0       positions 33-128   -0.0290 [-0.0349, -0.0233]   AUROC 0.469 [0.405, 0.535]   (ideas with tokens: 300)
+  T0       positions 129-256  -0.0291 [-0.0352, -0.0234]   AUROC 0.488 [0.418, 0.555]   (ideas with tokens: 300)
+  T1       positions 1-32     -0.0191 [-0.0281, -0.0103]   AUROC 0.465 [0.401, 0.527]   (ideas with tokens: 300)
+  T1       positions 33-128   -0.0343 [-0.0402, -0.0285]   AUROC 0.463 [0.400, 0.530]   (ideas with tokens: 300)
+  T1       positions 129-256  -0.0312 [-0.0373, -0.0253]   AUROC 0.488 [0.423, 0.554]   (ideas with tokens: 300)
+  T2@0.70  positions 1-32     -0.0198 [-0.0295, -0.0105]   AUROC 0.476 [0.410, 0.536]   (ideas with tokens: 300)
+  T2@0.70  positions 33-128   -0.0334 [-0.0397, -0.0273]   AUROC 0.460 [0.397, 0.527]   (ideas with tokens: 300)
+  T2@0.70  positions 129-256  -0.0307 [-0.0369, -0.0249]   AUROC 0.481 [0.414, 0.546]   (ideas with tokens: 300)
+
+-- random_short (matched-length unrelated text), MiniLM E: mean gain V_before - V_after [CI]; AUROC of (real - random_short) --
+  T0       k=1: random_short gain +0.0084 [+0.0070, +0.0100]; real - random_short AUROC 0.539 [0.476, 0.604]; random_short alone AUROC 0.447 [0.386, 0.511]
+  T0       k=2: random_short gain -0.0067 [-0.0091, -0.0040]; real - random_short AUROC 0.532 [0.465, 0.599]; random_short alone AUROC 0.438 [0.376, 0.501]
+  T0       k=4: random_short gain -0.0840 [-0.0887, -0.0791]; real - random_short AUROC 0.532 [0.469, 0.602]; random_short alone AUROC 0.429 [0.360, 0.492]
+  T0       k=8: random_short gain -0.4011 [-0.4125, -0.3892]; real - random_short AUROC 0.561 [0.498, 0.630]; random_short alone AUROC 0.444 [0.379, 0.512]
+  T2@0.70  k=1: random_short gain +0.0061 [+0.0046, +0.0077]; real - random_short AUROC 0.531 [0.464, 0.595]; random_short alone AUROC 0.454 [0.388, 0.518]
+  T2@0.70  k=2: random_short gain -0.0105 [-0.0131, -0.0077]; real - random_short AUROC 0.527 [0.458, 0.594]; random_short alone AUROC 0.446 [0.379, 0.507]
+  T2@0.70  k=4: random_short gain -0.0893 [-0.0944, -0.0843]; real - random_short AUROC 0.533 [0.469, 0.601]; random_short alone AUROC 0.430 [0.362, 0.490]
+  T2@0.70  k=8: random_short gain -0.4066 [-0.4179, -0.3939]; real - random_short AUROC 0.560 [0.499, 0.630]; random_short alone AUROC 0.451 [0.386, 0.519]
+
+-- length: Spearman(primary T2@0.70 k=4 MiniLM, idea tokens) -0.094 (p=0.103); AUROC with length partialled (linear residual) 0.484 [0.416, 0.551]; idea length alone 0.600 [0.542, 0.661] --
+
+-- 2x2 novelty (reviewer score, a stand-in for interestingness) x similarity (median split of mean top-20 MiniLM cosine); descriptive --
+  outcome = primary at T0, k=4, MiniLM E: cell n (LN-LS/LN-HS/HN-LS/HN-HS) [73, 77, 77, 73]; means -0.0228/-0.0256/-0.0311/-0.0255
+    interaction +0.0083 [-0.0120, +0.0287]; novelty effect in low-sim half -0.0083 [-0.0231, +0.0064], high-sim half +0.0001 [-0.0142, +0.0151]; similarity effect +0.0014 [-0.0085, +0.0113]
+    OLS beta (se, p): const -0.0228 (0.0053, p=0.00); nov -0.0083 (0.0074, p=0.26); sim -0.0027 (0.0074, p=0.71); nov:sim +0.0083 (0.0105, p=0.43)
+  outcome = primary at T2@0.70, k=4, MiniLM E: cell n (LN-LS/LN-HS/HN-LS/HN-HS) [73, 77, 77, 73]; means -0.0262/-0.0292/-0.0340/-0.0306
+    interaction +0.0064 [-0.0157, +0.0268]; novelty effect in low-sim half -0.0079 [-0.0230, +0.0068], high-sim half -0.0015 [-0.0169, +0.0144]; similarity effect +0.0002 [-0.0102, +0.0108]
+    OLS beta (se, p): const -0.0262 (0.0056, p=0.00); nov -0.0079 (0.0078, p=0.31); sim -0.0030 (0.0078, p=0.70); nov:sim +0.0064 (0.0110, p=0.56)
+
+################ FULL-LENGTH ABSTRACT SENSITIVITY (no 256-token cut, MiniLM E, k=4), full set ################
+  T-old    full AUROC 0.496 [0.454, 0.536]  mean gain -0.0537 [-0.0564, -0.0506]  kept  58.9%   | 256-token primary 0.491 [0.450, 0.531]
+  T0       full AUROC 0.485 [0.444, 0.524]  mean gain -0.0278 [-0.0309, -0.0244]  kept  47.0%   | 256-token primary 0.482 [0.440, 0.522]
+  T1       full AUROC 0.484 [0.441, 0.521]  mean gain -0.0316 [-0.0348, -0.0281]  kept  43.2%   | 256-token primary 0.480 [0.438, 0.517]
+  T2@0.60  full AUROC 0.479 [0.437, 0.517]  mean gain -0.0309 [-0.0340, -0.0272]  kept  39.2%   | 256-token primary 0.474 [0.432, 0.513]
+  T2@0.70  full AUROC 0.482 [0.440, 0.520]  mean gain -0.0314 [-0.0346, -0.0279]  kept  42.5%   | 256-token primary 0.479 [0.437, 0.516]
+  T2@0.80  full AUROC 0.484 [0.442, 0.521]  mean gain -0.0316 [-0.0349, -0.0281]  kept  43.1%   | 256-token primary 0.481 [0.439, 0.518]
+  T2@0.70 positions 1-32     mean primary gain -0.0218 [-0.0274, -0.0161]   AUROC 0.498 [0.455, 0.540]
+  T2@0.70 positions 33-128   mean primary gain -0.0337 [-0.0376, -0.0296]   AUROC 0.474 [0.433, 0.513]
+  T2@0.70 positions 129-256  mean primary gain -0.0341 [-0.0378, -0.0303]   AUROC 0.479 [0.438, 0.519]
+  T2@0.70 positions >256     mean primary gain -0.0129 [-0.0200, -0.0054]   AUROC 0.539 [0.494, 0.583]
+
+################ COMPARISON (AUROC low vs high [95% CI]) ################
+Part B and Part A on the full set (n=755); in-context rows on the 300-idea subset, with Part B on the same 300 for comparison.
+  Part B (160m, learning, k=4, MiniLM E) T0       full 0.482 [0.440, 0.522]   300-subset 0.481 [0.414, 0.551]
+  Part B (160m, learning, k=4, MiniLM E) T1       full 0.480 [0.438, 0.517]   300-subset 0.477 [0.410, 0.544]
+  Part B (160m, learning, k=4, MiniLM E) T2@0.70  full 0.479 [0.437, 0.516]   300-subset 0.474 [0.407, 0.540]
+  in-context 160m, MiniLM E, non-copied T0: 0.533 [0.466, 0.607]  (300 ideas)
+  in-context 160m, MiniLM E, non-copied T1: 0.530 [0.467, 0.602]  (300 ideas)
+  in-context 1.4b, MiniLM E, non-copied T0: 0.502 [0.439, 0.571]  (300 ideas)
+  in-context 1.4b, MiniLM E, non-copied T1: 0.509 [0.441, 0.577]  (300 ideas)
+  Part A (full set): A1 perplexity 0.517 [0.475, 0.557]; A2 semantic distance 0.539 [0.501, 0.581]; A3 idea length 0.582 [0.541, 0.624]
+
+DECISION (frozen rule, T2@0.70, k=4, MiniLM E, full set): AUROC 0.479 [0.437, 0.516] (CI includes 0.5: True; point < 0.63: True); mean (real - topic_only) gain -0.0320 [-0.0354, -0.0285] (CI includes 0: False) -> INCONCLUSIVE
+Intervals examined in this analysis (AUROC and bootstrap CIs, no multiplicity correction): 269. Full-length run: done.
