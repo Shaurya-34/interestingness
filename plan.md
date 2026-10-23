@@ -178,3 +178,10 @@ Part A table; Part B table by tier and by k; gain by token position; AUROC with 
 
 ### Limitations
 One small model; reviewer labels are noisy; n = 100 detects only large effects; learning rate, k and tau_s are arbitrary; E is selected by similarity, which the topic_only control only partly removes.
+
+### Outcome (added Fri 2026-10-23, after the runs; the frozen sections above are unchanged)
+* Part B, full set of 755 low/high train ideas (160m, single-idea fine-tune, lr 1e-5 chosen by the sanity checks, k = 4, MiniLM E, T2@0.70): AUROC low vs high 0.479 [0.437, 0.516]; mean (real - topic_only) gain -0.0320 [-0.0354, -0.0285] nats/token.
+* Verdict: "Literal frozen rule: INCONCLUSIVE (the FAIL clause required the gain CI to include 0; the gain is significantly negative, a case the rule did not cover). Substantive reading: no evidence the score separates high from low novelty; the CI rules out meaningful separation."
+* Caveat: at k = 4 the gain is negative in every condition (real -0.156, topic_only -0.124, random_short -0.09 nats/token), so the single-idea fine-tune damages prediction rather than producing compression progress. The claim is limited to this operationalisation at 160M.
+* Changes made after the freeze, each logged with its reason in log.md (2026-10-22): the Part B sample (all 755 low/high ideas instead of 100), lr 5e-5 -> 1e-5 after the sanity check failed, the full-length-abstract sensitivity run, and the context-number correction. Part A and the in-context T0/T1 recompute are in `results/exp3_partA.txt` and `results/exp3_readonly_stats.txt`.
+* Full output: `results/exp3_partB.txt`. All measures side by side: `results/summary_all_experiments.md`.

@@ -2,7 +2,10 @@
 
 **Question:** is a novel idea one that makes the rest of its field easier to predict?
 
-**Status:** the in-context version of the measure was tested on 300 train ideas with two Pythia sizes and stopped by the pre-registered kill criterion in [plan.md](plan.md). It does not track the human novelty label. Details and caveats are in [log.md](log.md).
+**Status:**
+- Experiments 1-3 are done: in-context (Pythia-160M and 1.4B; stopped by the frozen kill criterion in [plan.md](plan.md)), idea-only baselines, and a learning-based single-idea fine-tune (160M). All measures side by side: [results/summary_all_experiments.md](results/summary_all_experiments.md).
+- All measures are near chance on RINoBench reviewer-novelty labels. Idea length is best at 0.58, below the 0.63 bar; the learning-based Part B is INCONCLUSIVE by the frozen rule, with no evidence of separation (AUROC 0.479 [0.437, 0.516]).
+- Next: the write-up. Details, caveats and decisions are in [log.md](log.md).
 
 ## The measure
 For an idea x and later same-field abstracts E: `score(x)` = mean per-token NLL of E with no idea in the prompt, minus the same with the idea in the prompt, under a fixed language model (Pythia, trained on the Pile). No LLM judge, only token probabilities. Primary score = real idea minus a topic-only control (TF-IDF keywords of the problem statement), so a gain has to beat just naming the topic.
