@@ -27,11 +27,14 @@ AUROC for separating low (reviewer novelty 1-2) from high (4-5) ideas on RINoBen
 | | T2@0.70, TF-IDF E, full set | 755 | 0.476 [0.429, 0.514] |
 | | T2@0.70, TF-IDF E, 300-idea subset | 300 | 0.485 [0.419, 0.550] |
 | | T2@0.70, MiniLM E, full-length abstracts (no 256-token cut) | 755 | 0.482 [0.440, 0.520] |
+| 3, Part B, POST HOC control (random_full) | real - random_full, T2@0.70, MiniLM E, k = 4 | 755 | 0.502 [0.459, 0.545] |
 
 ## Part B verdict
 Literal frozen rule: INCONCLUSIVE (the FAIL clause required the gain CI to include 0; the gain is significantly negative, a case the rule did not cover). Substantive reading: no evidence the score separates high from low novelty; the CI rules out meaningful separation.
 
 Mean (real - topic_only) gain at k = 4, T2@0.70: -0.0320 [-0.0354, -0.0285] nats/token. At k = 4 the gain is negative in every condition (real -0.156, topic_only -0.124, random_short -0.09), so the single-idea fine-tune damages prediction rather than producing compression progress. The claim is limited to this operationalisation at 160M.
 
+POST HOC control (random_full, a length-matched unrelated train idea; declared before the run): at k = 4, T2@0.70, MiniLM E, mean gain real -0.156 vs random_full -0.080; paired D = gain(real) - gain(random_full) = -0.0766 [-0.0802, -0.0728], so real hurts more (about half the damage is generic to any short fine-tune, the rest is specific to the idea text). The AUROC of (real - random_full) is 0.502 [0.459, 0.545]. The Part B verdict is unchanged. "Unrelated" is any other train idea: RINoBench has no field label.
+
 ## Sources
-In-context rows: `results/report_n300.txt`, `results/report_pythia1.4b_n300.txt` and `results/exp3_readonly_stats.txt` (T-old and T0). Covariates: `results/report_n300.txt`. Part A: `results/exp3_partA.txt`. Part B: `results/exp3_partB.txt`. Leakage test: `results/leakage_train_ci.csv`. Decisions and caveats: `log.md`; frozen design: `plan.md`.
+In-context rows: `results/report_n300.txt`, `results/report_pythia1.4b_n300.txt` and `results/exp3_readonly_stats.txt` (T-old and T0). Covariates: `results/report_n300.txt`. Part A: `results/exp3_partA.txt`. Part B: `results/exp3_partB.txt`; random_full control: `results/exp3_randomfull.txt`. Leakage test: `results/leakage_train_ci.csv`. Decisions and caveats: `log.md`; frozen design: `plan.md`.
