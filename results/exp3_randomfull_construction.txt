@@ -1,0 +1,5 @@
+random_full construction check, 755 low/high train ideas
+exact token-length match with the real idea: 755 of 755 (fallback draws: 0)
+ideas with a length mismatch: 0; max |mismatch|: 0 tokens
+token length equals Experiment 1's stored `random` prefix length: 300 of 300 scored ideas
+in-context NLL under bos + random_full + sep vs Experiment 1's stored `random` NLL, 5 ideas [702, 776, 64, 458, 971]: max |diff| 1.14e-04 nats/token (limit 2e-3) -> PASS
